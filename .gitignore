@@ -1,0 +1,22 @@
+# Dependencies and Next.js output
+node_modules/
+.next/
+.next-dev/
+out/
+.vercel/
+coverage/
+
+# Local environment and secrets
+.env*
+!.env.example
+
+# Local Impeccable runtime state
+.impeccable/config.local.json
+.impeccable/questions/
+
+# OS/editor noise
+.DS_Store
+*.log
+
+# Local duplicated skill installer cache
+.agent/
