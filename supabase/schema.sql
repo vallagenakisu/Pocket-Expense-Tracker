@@ -36,3 +36,8 @@ create table if not exists public.savings_goals (
 );
 alter table public.savings_goals enable row level security;
 create policy "Users manage own savings goals" on public.savings_goals for all to authenticated using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Allow signed-in clients to use the tables; RLS above still restricts each
+-- user to rows whose user_id matches their authenticated account.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.categories, public.transactions, public.savings_goals to authenticated;
