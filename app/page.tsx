@@ -160,8 +160,9 @@ return <main className="app-shell minimal"><aside className="rail"><a className=
 {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setModal(null)}>×</button>{modal==='edit'?(activeExpense?<TransactionForm kind="expense" cats={cats} initial={activeExpense} onSave={(title,amount,category,_kind,note)=>void updateExpense(activeExpense,title,amount,category,note)}/>:null):modal==='delete'?(activeExpense?<DeleteExpenseForm expense={activeExpense} onCancel={()=>setModal(null)} onConfirm={()=>void deleteExpense(activeExpense)}/>:null):modal==='goal'?<GoalForm onSave={addGoal}/>:modal==='contribution'?(activeGoal?<ContributionForm goal={activeGoal} onSave={addSaving}/>:null):modal==='category'?<CategoryForm onSave={addCategory}/>:<TransactionForm kind={modal} cats={cats} onSave={addTx}/>}</div></div>}{notice&&<div className="toast">✓ &nbsp; {notice}</div>}
 </section></main>}
 function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Category[];open:boolean;onSwipe:(open:boolean)=>void;onEdit:()=>void;onDelete:()=>void}) {
-  const pointerStart=useRef<{x:number;y:number}|null>(null);
+  const pointerStart=useRef<{x:number;y:number;offset:number;horizontal:boolean}|null>(null);
   const touchStart=useRef<{x:number;y:number}|null>(null);
+  const [dragOffset,setDragOffset]=useState<number|null>(null),[dragging,setDragging]=useState(false);
   const category=cats.find(item=>item.name===tx.category);
   function finishSwipe(start:{x:number;y:number}|null,x:number,y:number){if(!start)return;const deltaX=x-start.x,deltaY=y-start.y;if(Math.abs(deltaX)<36||Math.abs(deltaX)<Math.abs(deltaY)*1.2)return;onSwipe(deltaX<0);}
   function onKeyDown(event:KeyboardEvent<HTMLDivElement>) {
@@ -173,11 +174,12 @@ function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Cate
       <button type="button" className="expense-action edit" disabled={!open} tabIndex={open?0:-1} onClick={onEdit}>Edit</button>
       <button type="button" className="expense-action delete" disabled={!open} tabIndex={open?0:-1} onClick={onDelete}>Delete</button>
     </div>
-    <div className={'transaction expense-swipe-surface'+(open?' is-open':'')} role="group" tabIndex={0} aria-label={tx.title+', '+money(tx.amount)+', expense. Swipe left or press the left arrow for actions.'}
-      onPointerDown={event=>{if(event.isPrimary&&event.button===0){pointerStart.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}}
-      onPointerUp={event=>{const start=pointerStart.current;pointerStart.current=null;finishSwipe(start,event.clientX,event.clientY);}}
-      onPointerCancel={()=>{pointerStart.current=null;}}
-      onTouchStart={event=>{const touch=event.touches[0];touchStart.current=touch?{x:touch.clientX,y:touch.clientY}:null;}}
+    <div className={'transaction expense-swipe-surface'+(open?' is-open':'')+(dragging?' is-dragging':'')} style={dragOffset===null?undefined:{transform:`translate3d(${dragOffset}px,0,0)`}} role="group" tabIndex={0} aria-label={tx.title+', '+money(tx.amount)+', expense. Swipe left or press the left arrow for actions.'}
+      onPointerDown={event=>{if(event.isPrimary&&event.button===0){pointerStart.current={x:event.clientX,y:event.clientY,offset:open?-144:0,horizontal:false};event.currentTarget.setPointerCapture(event.pointerId);}}}
+      onPointerMove={event=>{const start=pointerStart.current;if(!start)return;const deltaX=event.clientX-start.x,deltaY=event.clientY-start.y;if(!start.horizontal){if(Math.abs(deltaX)<6||Math.abs(deltaX)<Math.abs(deltaY))return;start.horizontal=true;setDragging(true);}setDragOffset(Math.max(-144,Math.min(0,start.offset+deltaX)));}}
+      onPointerUp={event=>{const start=pointerStart.current;pointerStart.current=null;if(!start)return;if(start.horizontal){setDragging(false);setDragOffset(null);onSwipe(start.offset+event.clientX-start.x<-72);}else finishSwipe(start,event.clientX,event.clientY);}}
+      onPointerCancel={()=>{pointerStart.current=null;setDragging(false);setDragOffset(null);}}
+      onTouchStart={event=>{if('PointerEvent'in window)return;const touch=event.touches[0];touchStart.current=touch?{x:touch.clientX,y:touch.clientY}:null;}}
       onTouchEnd={event=>{const start=touchStart.current,touch=event.changedTouches[0];touchStart.current=null;if(touch)finishSwipe(start,touch.clientX,touch.clientY);}}
       onTouchCancel={()=>{touchStart.current=null;}}
       onKeyDown={onKeyDown}>
