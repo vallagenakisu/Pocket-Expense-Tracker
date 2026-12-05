@@ -8,61 +8,81 @@ const seedCategories:Category[]=[{id:'food',name:'Food & dining',icon:'◒',colo
 const seedTx:Tx[]=[{id:'1',kind:'expense',title:'Dinner at Nori',category:'Food & dining',amount:1240,date:'2026-12-04'},{id:'2',kind:'expense',title:'Ride home',category:'Transport',amount:380,date:'2026-12-04'},{id:'3',kind:'expense',title:'Electricity bill',category:'Utilities',amount:2850,date:'2026-12-03'},{id:'4',kind:'expense',title:'Coffee & pastry',category:'Food & dining',amount:460,date:'2026-12-03'},{id:'5',kind:'income',title:'Monthly allowance',category:'Income',amount:45000,date:'2026-12-01'},{id:'6',kind:'expense',title:'Groceries',category:'Food & dining',amount:3260,date:'2026-12-01'},{id:'7',kind:'expense',title:'Pharmacy',category:'Health',amount:720,date:'2026-11-30'},{id:'8',kind:'expense',title:'New headphones',category:'Shopping',amount:5400,date:'2026-11-28'}];
 const money=(v:number)=>new Intl.NumberFormat('en-BD',{style:'currency',currency:'BDT',maximumFractionDigits:0}).format(v);
 
-export default function Home(){const [passwordRecovery,setPasswordRecovery]=useState(false),[tab,setTab]=useState('Home'),[shown,setShown]=useState(10),[tx,setTx]=useState<Tx[]>([]),[cats,setCats]=useState(seedCategories),[goals,setGoals]=useState<Goal[]>([]),[modal,setModal]=useState<'expense'|'income'|'category'|'goal'|'contribution'|'edit'|'delete'|null>(null),[activeExpense,setActiveExpense]=useState<Tx|null>(null),[openExpenseId,setOpenExpenseId]=useState<string|null>(null),[online,setOnline]=useState(true),[notice,setNotice]=useState(''),[signedIn,setSignedIn]=useState(false),[activeGoal,setActiveGoal]=useState<Goal|null>(null),[booting,setBooting]=useState(true),[authLoading,setAuthLoading]=useState(true);
+export default function Home(){const [passwordRecovery,setPasswordRecovery]=useState(false),[tab,setTab]=useState('Home'),[shown,setShown]=useState(10),[tx,setTx]=useState<Tx[]>([]),[cats,setCats]=useState(seedCategories),[goals,setGoals]=useState<Goal[]>([]),[modal,setModal]=useState<'expense'|'income'|'category'|'goal'|'contribution'|'edit'|'delete'|null>(null),[activeExpense,setActiveExpense]=useState<Tx|null>(null),[openExpenseId,setOpenExpenseId]=useState<string|null>(null),[online,setOnline]=useState(true),[syncing,setSyncing]=useState(false),[notice,setNotice]=useState(''),[signedIn,setSignedIn]=useState(false),[activeGoal,setActiveGoal]=useState<Goal|null>(null),[booting,setBooting]=useState(true),[authLoading,setAuthLoading]=useState(true);
+const syncLock=useRef(false);
 useEffect(()=>{const up=()=>{setOnline(navigator.onLine);if(navigator.onLine)void syncAccount();};window.addEventListener('online',up);window.addEventListener('offline',up);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!supabase){setAuthLoading(false);setBooting(false);}else{let live=true;supabase.auth.getSession().then(({data})=>{if(live)void activateSession(data.session);});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(live&&event==='PASSWORD_RECOVERY')setPasswordRecovery(true);if(live&&(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'))setTimeout(()=>void activateSession(session),0);});return()=>{live=false;subscription.unsubscribe();window.removeEventListener('online',up);window.removeEventListener('offline',up);};}return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',up);};},[]);
 async function activateSession(session:Session|null){if(!session){localStore.setUser(null);setSignedIn(false);setTx([]);setGoals([]);setCats(seedCategories);setAuthLoading(false);setBooting(false);return;}localStore.setUser(session.user.id);setSignedIn(true);setAuthLoading(false);setBooting(true);try{const [savedTx,savedCats,savedGoals]=await Promise.all([localStore.transactions(),localStore.categories(),localStore.goals()]);setTx(savedTx.sort((a,b)=>b.date.localeCompare(a.date)));if(savedCats.length)setCats(savedCats);setGoals(savedGoals);}finally{setBooting(false);}if(navigator.onLine)void syncAccount();}
 
-async function syncAccount(){
-  if(!supabase||!navigator.onLine)return;
-  const {data:{session}}=await supabase.auth.getSession();
-  if(!session)return;
-  const user_id=session.user.id;
-  localStore.setUser(user_id);
+async function syncAccount():Promise<boolean>{
+  try {
+    if(!supabase||!navigator.onLine)return false;
+    const {data:{session}}=await supabase.auth.getSession();
+    if(!session)return false;
+    const user_id=session.user.id;
+    localStore.setUser(user_id);
 
-  for(const deleted of await localStore.deletedTransactions()){
-    const {error}=await supabase.from('transactions').delete().eq('user_id',user_id).eq('id',deleted.id);
-    if(error)return;
-    await localStore.clearDeletedTransaction(deleted.id);
-  }
+    for(const deleted of await localStore.deletedTransactions()){
+      const {error}=await supabase.from('transactions').delete().eq('user_id',user_id).eq('id',deleted.id);
+      if(error)return false;
+      await localStore.clearDeletedTransaction(deleted.id);
+    }
 
-  const localTx=await localStore.transactions();
-  const localCats=await localStore.categories();
-  const localGoals=await localStore.goals();
-  if(localTx.length){
-    const {error}=await supabase.from('transactions').upsert(localTx.map(({synced,...t})=>({...t,user_id})));
-    if(error)return;
-  }
-  if(localCats.length){
-    const {error}=await supabase.from('categories').upsert(localCats.map(c=>({...c,user_id})),{onConflict:'id'});
-    if(error)return;
-  }
-  if(localGoals.length){
-    const {error}=await supabase.from('savings_goals').upsert(localGoals.map(g=>({...g,user_id})),{onConflict:'id'});
-    if(error)return;
-  }
+    const localTx=await localStore.transactions();
+    const localCats=await localStore.categories();
+    const localGoals=await localStore.goals();
+    if(localTx.length){
+      const {error}=await supabase.from('transactions').upsert(localTx.map(({synced,...t})=>({...t,user_id})));
+      if(error)return false;
+    }
+    if(localCats.length){
+      const {error}=await supabase.from('categories').upsert(localCats.map(c=>({...c,user_id})),{onConflict:'id'});
+      if(error)return false;
+    }
+    if(localGoals.length){
+      const {error}=await supabase.from('savings_goals').upsert(localGoals.map(g=>({...g,user_id})),{onConflict:'id'});
+      if(error)return false;
+    }
 
-  const [{data:remoteTx},{data:remoteCats},{data:remoteGoals}]=await Promise.all([
-    supabase.from('transactions').select('*').eq('user_id',user_id).order('date',{ascending:false}),
-    supabase.from('categories').select('*').eq('user_id',user_id),
-    supabase.from('savings_goals').select('*').eq('user_id',user_id),
-  ]);
-  if(remoteTx){
-    const merged=remoteTx.map((r:any)=>({id:r.id,kind:r.kind,title:r.title,category:r.category,amount:Number(r.amount),date:r.date,note:r.note,synced:true} as Tx));
-    for(const t of merged)await localStore.saveTransaction(t);
-    setTx(merged);
+    const [txResult,catsResult,goalsResult]=await Promise.all([
+      supabase.from('transactions').select('*').eq('user_id',user_id).order('date',{ascending:false}),
+      supabase.from('categories').select('*').eq('user_id',user_id),
+      supabase.from('savings_goals').select('*').eq('user_id',user_id),
+    ]);
+    if(txResult.error||catsResult.error||goalsResult.error)return false;
+    if(txResult.data){
+      const merged=txResult.data.map((r:any)=>({id:r.id,kind:r.kind,title:r.title,category:r.category,amount:Number(r.amount),date:r.date,note:r.note,synced:true} as Tx));
+      for(const t of merged)await localStore.saveTransaction(t);
+      setTx(merged);
+    }
+    if(catsResult.data?.length){
+      const merged=catsResult.data.map((c:any)=>({id:c.id,name:c.name,icon:c.icon,color:c.color,kind:c.kind} as Category));
+      for(const c of merged)await localStore.saveCategory(c);
+      setCats(merged);
+    }
+    if(goalsResult.data?.length){
+      const merged=goalsResult.data.map((g:any)=>({id:g.id,name:g.name,target:Number(g.target),saved:Number(g.saved),frequency:g.frequency,created_at:g.created_at} as Goal));
+      for(const g of merged)await localStore.saveGoal(g);
+      setGoals(merged);
+    }
+    return true;
+  } catch {
+    return false;
   }
-  if(remoteCats?.length){
-    const merged=remoteCats.map((c:any)=>({id:c.id,name:c.name,icon:c.icon,color:c.color,kind:c.kind} as Category));
-    for(const c of merged)await localStore.saveCategory(c);
-    setCats(merged);
+}
+async function syncNow(){
+  if(syncLock.current)return;
+  syncLock.current=true;
+  setSyncing(true);
+  let message:string;
+  if(!navigator.onLine){
+    message='Offline. Changes are saved here and will sync when you reconnect.';
+  } else {
+    message=await syncAccount()?'Everything is up to date':'Sync failed. Check your connection and try again.';
   }
-  if(remoteGoals?.length){
-    const merged=remoteGoals.map((g:any)=>({id:g.id,name:g.name,target:Number(g.target),saved:Number(g.saved),frequency:g.frequency,created_at:g.created_at} as Goal));
-    for(const g of merged)await localStore.saveGoal(g);
-    setGoals(merged);
-  }
-  setNotice('Everything is up to date');
-  setTimeout(()=>setNotice(''),2200);
+  syncLock.current=false;
+  setSyncing(false);
+  setNotice(message);
+  setTimeout(()=>setNotice(''),3200);
 }
 const spent=useMemo(()=>tx.filter(t=>t.kind==='expense').reduce((a,t)=>a+t.amount,0),[tx]);const income=useMemo(()=>tx.filter(t=>t.kind==='income').reduce((a,t)=>a+t.amount,0),[tx]);const monthSpend=tx.filter(t=>t.kind==='expense'&&t.date.startsWith('2026-12')).reduce((a,t)=>a+t.amount,0);const maxCat=Math.max(...cats.map(c=>tx.filter(t=>t.category===c.name&&t.kind==='expense').reduce((s,t)=>s+t.amount,0)),1);
 async function addTx(title:string,amount:number,category:string,kind:Kind,note:string){const item:Tx={id:crypto.randomUUID(),title,amount,category,kind,note,date:(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})(),synced:false};const next=[item,...tx];setTx(next);await localStore.saveTransaction(item);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);setNotice('Saved on this device');setTimeout(()=>setNotice(''),2500);}
@@ -73,7 +93,7 @@ async function addSaving(goal:Goal,amount:number){const updated={...goal,saved:g
 async function addCategory(name:string,iconName:string){const item:Category={id:crypto.randomUUID(),name,icon:iconName||'✦',color:'#9a9a8e',kind:'expense'};const next=[...cats,item];setCats(next);await localStore.saveCategory(item);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);}
 if(authLoading||booting)return <div className="boot-screen auth-loading" aria-label="Loading Pocket"><span className="boot-mark">p</span><span className="boot-spinner"/></div>;if(passwordRecovery)return <PasswordRecoveryGate onDone={()=>setPasswordRecovery(false)}/>;if(!supabase||!signedIn)return <AuthGate configured={!!supabase}/>;
 return <main className="app-shell minimal"><aside className="rail"><a className="brand" href="#"><span className="brand-mark">p</span><span>Pocket</span></a><div className="rail-label">YOUR SPACE</div>{['Home','Goals','Reports'].map((x,i)=><button key={x} onClick={()=>setTab(x)} className={'rail-link '+(tab===x?'active':'')}><span className="nav-icon">{['⌂','☷','▥','◈'][i]}</span>{x}</button>)}<div className="rail-bottom"><div className="sync-pill"><i className={online?'online':''}/>{online?'All changes synced':'Offline · saved locally'}</div><button className="profile"><span className="avatar">S</span><span><b>Samira</b><small>Personal space</small></span><span className="dots">···</span></button></div></aside>
-<section className="main"><div className="boot-screen" aria-label="Loading Pocket" hidden={!booting}><span className="boot-mark">p</span><span className="boot-spinner"/></div><header className="topbar"><div className="mobile-brand"><span className="brand-mark">p</span> Pocket</div><div className="breadcrumbs">Your space <span>/</span> <b>{tab}</b></div><div className="top-right"><span className="date-label">Thursday, 4 December</span><span className={'network '+(online?'':'off')}>{online?'● Online':'○ Offline'}</span><button className="signout" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>
+<section className="main"><div className="boot-screen" aria-label="Loading Pocket" hidden={!booting}><span className="boot-mark">p</span><span className="boot-spinner"/></div><header className="topbar"><div className="mobile-brand"><span className="brand-mark">p</span> Pocket</div><div className="breadcrumbs">Your space <span>/</span> <b>{tab}</b></div><div className="top-right"><span className="date-label">Thursday, 4 December</span><span className={'network '+(online?'':'off')}>{online?'● Online':'○ Offline'}</span><button className="sync-now" type="button" onClick={()=>void syncNow()} disabled={syncing} aria-label="Sync local changes with Supabase">{syncing?'Syncing…':'Sync now'}</button><button className="signout" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>
 <div className="content simple-content" key={tab}>{tab==='Home'&&<div className="simple-actions"><button className="button ghost" onClick={()=>setModal('income')}>＋ Add money</button><button className="button dark" onClick={()=>setModal('expense')}>＋ Add expense</button></div>}{tab==='Goals'&&<><div className="goals-heading"><h1 className="simple-title">Savings goals</h1><button className="button dark" onClick={()=>setModal('goal')}>＋ New goal</button></div>{goals.length===0?<div className="panel empty-goals">No goals yet. Create one to start tracking your savings.</div>:<div className="goals-list">{goals.map(g=><article className="panel goal-card" key={g.id}><div className="goal-title"><div><h2>{g.name}</h2><p>{money(g.target)} / {g.frequency.replace(/ly$/,'')}</p></div><span>{Math.min(100,Math.round(g.saved/g.target*100))}%</span></div><div className="goal-progress"><i style={{width:`${Math.min(100,g.saved/g.target*100)}%`}}/></div><div className="goal-foot"><span>{money(g.saved)} saved</span><span>{money(Math.max(0,g.target-g.saved))} to go</span></div><button className="load-more" onClick={()=>{setActiveGoal(g);setModal('contribution')}}>＋ Add savings</button></article>)}</div>}</>}{tab==='Reports'&&<><h1 className="simple-title">Reports</h1><div className="panel report-card"><h2>Spending by category</h2>{cats.map(c=>{const value=tx.filter(t=>t.kind==='expense'&&t.category===c.name).reduce((a,t)=>a+t.amount,0);return <div className="bar-row" key={c.id}><div className="bar-label">{c.name}<b>{money(value)}</b></div><div className="bar-track"><i style={{width:`${Math.max(2,value/maxCat*100)}%`,background:c.color}}/></div></div>})}<h2 className="report-week">Spending trend</h2><div className="chart-bars report-chart">{['M','T','W','T','F','S','S'].map((d,i)=><div className="chart-col" key={i}><div className="chart-bar" style={{height:[35,58,42,79,50,24,16][i]+'%'}}/><small>{d}</small></div>)}</div></div></>}{tab==='Home'&&<><article className="balance-card simple-balance"><div className="card-top"><span>BALANCE</span><span>BDT</span></div><div className="balance-amount">{money(income-spent)}</div></article><section className="simple-history"><div className="history-heading"><h2>Recent expenses</h2><div className="history-tools"><span className="swipe-hint">Swipe left for actions</span><button className="more" onClick={()=>setModal('category')}>Categories</button></div></div><div className="transactions">{tx.filter(t=>t.kind==='expense').slice(0,shown).map(t=><SwipeExpenseRow key={t.id} tx={t} cats={cats} open={openExpenseId===t.id} onSwipe={open=>setOpenExpenseId(open?t.id:null)} onEdit={()=>{setActiveExpense(t);setOpenExpenseId(null);setModal('edit');}} onDelete={()=>{setActiveExpense(t);setOpenExpenseId(null);setModal('delete');}}/>)}</div>{tx.filter(t=>t.kind==='expense').length>shown&&<button className="load-more" onClick={()=>setShown(shown+10)}>Load more</button>}</section></>}</div>
 <nav className="mobile-nav">{['Home','Goals','Reports'].map((x,i)=><button key={x} onClick={()=>setTab(x)} className={tab===x?'selected':''}><span>{['⌂','◎','▥'][i]}</span>{x}</button>)}</nav>
 {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setModal(null)}>×</button>{modal==='edit'?(activeExpense?<TransactionForm kind="expense" cats={cats} initial={activeExpense} onSave={(title,amount,category,_kind,note)=>void updateExpense(activeExpense,title,amount,category,note)}/>:null):modal==='delete'?(activeExpense?<DeleteExpenseForm expense={activeExpense} onCancel={()=>setModal(null)} onConfirm={()=>void deleteExpense(activeExpense)}/>:null):modal==='goal'?<GoalForm onSave={addGoal}/>:modal==='contribution'?(activeGoal?<ContributionForm goal={activeGoal} onSave={addSaving}/>:null):modal==='category'?<CategoryForm onSave={addCategory}/>:<TransactionForm kind={modal} cats={cats} onSave={addTx}/>}</div></div>}{notice&&<div className="toast">✓ &nbsp; {notice}</div>}
