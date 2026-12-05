@@ -1,6 +1,6 @@
 'use client';
-import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
 import { Category, Goal, Kind, localStore, Tx } from '@/lib/local-store';
 import { supabase } from '@/lib/supabase';
 import type { Session } from '@supabase/supabase-js';
@@ -8,24 +8,127 @@ const seedCategories:Category[]=[{id:'food',name:'Food & dining',icon:'◒',colo
 const seedTx:Tx[]=[{id:'1',kind:'expense',title:'Dinner at Nori',category:'Food & dining',amount:1240,date:'2026-12-04'},{id:'2',kind:'expense',title:'Ride home',category:'Transport',amount:380,date:'2026-12-04'},{id:'3',kind:'expense',title:'Electricity bill',category:'Utilities',amount:2850,date:'2026-12-03'},{id:'4',kind:'expense',title:'Coffee & pastry',category:'Food & dining',amount:460,date:'2026-12-03'},{id:'5',kind:'income',title:'Monthly allowance',category:'Income',amount:45000,date:'2026-12-01'},{id:'6',kind:'expense',title:'Groceries',category:'Food & dining',amount:3260,date:'2026-12-01'},{id:'7',kind:'expense',title:'Pharmacy',category:'Health',amount:720,date:'2026-11-30'},{id:'8',kind:'expense',title:'New headphones',category:'Shopping',amount:5400,date:'2026-11-28'}];
 const money=(v:number)=>new Intl.NumberFormat('en-BD',{style:'currency',currency:'BDT',maximumFractionDigits:0}).format(v);
 
-export default function Home(){const [passwordRecovery,setPasswordRecovery]=useState(false),[tab,setTab]=useState('Home'),[shown,setShown]=useState(10),[tx,setTx]=useState<Tx[]>([]),[cats,setCats]=useState(seedCategories),[goals,setGoals]=useState<Goal[]>([]),[modal,setModal]=useState<'expense'|'income'|'category'|'goal'|'contribution'|null>(null),[online,setOnline]=useState(true),[notice,setNotice]=useState(''),[signedIn,setSignedIn]=useState(false),[activeGoal,setActiveGoal]=useState<Goal|null>(null),[booting,setBooting]=useState(true),[authLoading,setAuthLoading]=useState(true);
+export default function Home(){const [passwordRecovery,setPasswordRecovery]=useState(false),[tab,setTab]=useState('Home'),[shown,setShown]=useState(10),[tx,setTx]=useState<Tx[]>([]),[cats,setCats]=useState(seedCategories),[goals,setGoals]=useState<Goal[]>([]),[modal,setModal]=useState<'expense'|'income'|'category'|'goal'|'contribution'|'edit'|'delete'|null>(null),[activeExpense,setActiveExpense]=useState<Tx|null>(null),[openExpenseId,setOpenExpenseId]=useState<string|null>(null),[online,setOnline]=useState(true),[notice,setNotice]=useState(''),[signedIn,setSignedIn]=useState(false),[activeGoal,setActiveGoal]=useState<Goal|null>(null),[booting,setBooting]=useState(true),[authLoading,setAuthLoading]=useState(true);
 useEffect(()=>{const up=()=>{setOnline(navigator.onLine);if(navigator.onLine)void syncAccount();};window.addEventListener('online',up);window.addEventListener('offline',up);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!supabase){setAuthLoading(false);setBooting(false);}else{let live=true;supabase.auth.getSession().then(({data})=>{if(live)void activateSession(data.session);});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(live&&event==='PASSWORD_RECOVERY')setPasswordRecovery(true);if(live&&(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'))setTimeout(()=>void activateSession(session),0);});return()=>{live=false;subscription.unsubscribe();window.removeEventListener('online',up);window.removeEventListener('offline',up);};}return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',up);};},[]);
 async function activateSession(session:Session|null){if(!session){localStore.setUser(null);setSignedIn(false);setTx([]);setGoals([]);setCats(seedCategories);setAuthLoading(false);setBooting(false);return;}localStore.setUser(session.user.id);setSignedIn(true);setAuthLoading(false);setBooting(true);try{const [savedTx,savedCats,savedGoals]=await Promise.all([localStore.transactions(),localStore.categories(),localStore.goals()]);setTx(savedTx.sort((a,b)=>b.date.localeCompare(a.date)));if(savedCats.length)setCats(savedCats);setGoals(savedGoals);}finally{setBooting(false);}if(navigator.onLine)void syncAccount();}
 
-async function syncAccount(){if(!supabase||!navigator.onLine)return;const {data:{session}}=await supabase.auth.getSession();if(!session)return;const user_id=session.user.id;localStore.setUser(user_id);const localTx=await localStore.transactions();const localCats=await localStore.categories();const localGoals=await localStore.goals();if(localTx.length){const {error}=await supabase.from('transactions').upsert(localTx.map(({synced,...t})=>({...t,user_id})));if(error)return;}if(localCats.length){const {error}=await supabase.from('categories').upsert(localCats.map(c=>({...c,user_id})),{onConflict:'id'});if(error)return;}if(localGoals.length){const {error}=await supabase.from('savings_goals').upsert(localGoals.map(g=>({...g,user_id})),{onConflict:'id'});if(error)return;}const [{data:remoteTx},{data:remoteCats},{data:remoteGoals}]=await Promise.all([supabase.from('transactions').select('*').eq('user_id',user_id).order('date',{ascending:false}),supabase.from('categories').select('*').eq('user_id',user_id),supabase.from('savings_goals').select('*').eq('user_id',user_id)]);if(remoteTx?.length){const merged=remoteTx.map((r:any)=>({id:r.id,kind:r.kind,title:r.title,category:r.category,amount:Number(r.amount),date:r.date,note:r.note,synced:true} as Tx));for(const t of merged)await localStore.saveTransaction(t);setTx(merged);}if(remoteCats?.length){const merged=remoteCats.map((c:any)=>({id:c.id,name:c.name,icon:c.icon,color:c.color,kind:c.kind} as Category));for(const c of merged)await localStore.saveCategory(c);setCats(merged);}if(remoteGoals?.length){const merged=remoteGoals.map((g:any)=>({id:g.id,name:g.name,target:Number(g.target),saved:Number(g.saved),frequency:g.frequency,created_at:g.created_at} as Goal));for(const g of merged)await localStore.saveGoal(g);setGoals(merged);}setNotice('Everything is up to date');setTimeout(()=>setNotice(''),2200);}
+async function syncAccount(){
+  if(!supabase||!navigator.onLine)return;
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!session)return;
+  const user_id=session.user.id;
+  localStore.setUser(user_id);
+
+  for(const deleted of await localStore.deletedTransactions()){
+    const {error}=await supabase.from('transactions').delete().eq('user_id',user_id).eq('id',deleted.id);
+    if(error)return;
+    await localStore.clearDeletedTransaction(deleted.id);
+  }
+
+  const localTx=await localStore.transactions();
+  const localCats=await localStore.categories();
+  const localGoals=await localStore.goals();
+  if(localTx.length){
+    const {error}=await supabase.from('transactions').upsert(localTx.map(({synced,...t})=>({...t,user_id})));
+    if(error)return;
+  }
+  if(localCats.length){
+    const {error}=await supabase.from('categories').upsert(localCats.map(c=>({...c,user_id})),{onConflict:'id'});
+    if(error)return;
+  }
+  if(localGoals.length){
+    const {error}=await supabase.from('savings_goals').upsert(localGoals.map(g=>({...g,user_id})),{onConflict:'id'});
+    if(error)return;
+  }
+
+  const [{data:remoteTx},{data:remoteCats},{data:remoteGoals}]=await Promise.all([
+    supabase.from('transactions').select('*').eq('user_id',user_id).order('date',{ascending:false}),
+    supabase.from('categories').select('*').eq('user_id',user_id),
+    supabase.from('savings_goals').select('*').eq('user_id',user_id),
+  ]);
+  if(remoteTx){
+    const merged=remoteTx.map((r:any)=>({id:r.id,kind:r.kind,title:r.title,category:r.category,amount:Number(r.amount),date:r.date,note:r.note,synced:true} as Tx));
+    for(const t of merged)await localStore.saveTransaction(t);
+    setTx(merged);
+  }
+  if(remoteCats?.length){
+    const merged=remoteCats.map((c:any)=>({id:c.id,name:c.name,icon:c.icon,color:c.color,kind:c.kind} as Category));
+    for(const c of merged)await localStore.saveCategory(c);
+    setCats(merged);
+  }
+  if(remoteGoals?.length){
+    const merged=remoteGoals.map((g:any)=>({id:g.id,name:g.name,target:Number(g.target),saved:Number(g.saved),frequency:g.frequency,created_at:g.created_at} as Goal));
+    for(const g of merged)await localStore.saveGoal(g);
+    setGoals(merged);
+  }
+  setNotice('Everything is up to date');
+  setTimeout(()=>setNotice(''),2200);
+}
 const spent=useMemo(()=>tx.filter(t=>t.kind==='expense').reduce((a,t)=>a+t.amount,0),[tx]);const income=useMemo(()=>tx.filter(t=>t.kind==='income').reduce((a,t)=>a+t.amount,0),[tx]);const monthSpend=tx.filter(t=>t.kind==='expense'&&t.date.startsWith('2026-12')).reduce((a,t)=>a+t.amount,0);const maxCat=Math.max(...cats.map(c=>tx.filter(t=>t.category===c.name&&t.kind==='expense').reduce((s,t)=>s+t.amount,0)),1);
 async function addTx(title:string,amount:number,category:string,kind:Kind,note:string){const item:Tx={id:crypto.randomUUID(),title,amount,category,kind,note,date:(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`})(),synced:false};const next=[item,...tx];setTx(next);await localStore.saveTransaction(item);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);setNotice('Saved on this device');setTimeout(()=>setNotice(''),2500);}
+async function updateExpense(expense:Tx,title:string,amount:number,category:string,note:string){const updated={...expense,title,amount,category,note,synced:false};await localStore.saveTransaction(updated);setTx(current=>current.map(item=>item.id===expense.id?updated:item));setModal(null);setActiveExpense(null);setOpenExpenseId(null);setNotice('Expense updated');setTimeout(()=>setNotice(''),2500);if(signedIn&&navigator.onLine)void syncAccount();}
+async function deleteExpense(expense:Tx){await localStore.deleteTransaction(expense.id);setTx(current=>current.filter(item=>item.id!==expense.id));setModal(null);setActiveExpense(null);setOpenExpenseId(null);setNotice(navigator.onLine?'Expense deleted':'Expense deleted · will sync when online');setTimeout(()=>setNotice(''),3000);if(signedIn&&navigator.onLine)void syncAccount();}
 async function addGoal(name:string,target:number,frequency:Goal['frequency']){const item:Goal={id:crypto.randomUUID(),name,target,saved:0,frequency,created_at:new Date().toISOString()};const next=[...goals,item];setGoals(next);await localStore.saveGoal(item);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);}
 async function addSaving(goal:Goal,amount:number){const updated={...goal,saved:goal.saved+amount};const next=goals.map(g=>g.id===goal.id?updated:g);setGoals(next);await localStore.saveGoal(updated);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);}
 async function addCategory(name:string,iconName:string){const item:Category={id:crypto.randomUUID(),name,icon:iconName||'✦',color:'#9a9a8e',kind:'expense'};const next=[...cats,item];setCats(next);await localStore.saveCategory(item);if(signedIn&&navigator.onLine)void syncAccount();setModal(null);}
 if(authLoading||booting)return <div className="boot-screen auth-loading" aria-label="Loading Pocket"><span className="boot-mark">p</span><span className="boot-spinner"/></div>;if(passwordRecovery)return <PasswordRecoveryGate onDone={()=>setPasswordRecovery(false)}/>;if(!supabase||!signedIn)return <AuthGate configured={!!supabase}/>;
 return <main className="app-shell minimal"><aside className="rail"><a className="brand" href="#"><span className="brand-mark">p</span><span>Pocket</span></a><div className="rail-label">YOUR SPACE</div>{['Home','Goals','Reports'].map((x,i)=><button key={x} onClick={()=>setTab(x)} className={'rail-link '+(tab===x?'active':'')}><span className="nav-icon">{['⌂','☷','▥','◈'][i]}</span>{x}</button>)}<div className="rail-bottom"><div className="sync-pill"><i className={online?'online':''}/>{online?'All changes synced':'Offline · saved locally'}</div><button className="profile"><span className="avatar">S</span><span><b>Samira</b><small>Personal space</small></span><span className="dots">···</span></button></div></aside>
 <section className="main"><div className="boot-screen" aria-label="Loading Pocket" hidden={!booting}><span className="boot-mark">p</span><span className="boot-spinner"/></div><header className="topbar"><div className="mobile-brand"><span className="brand-mark">p</span> Pocket</div><div className="breadcrumbs">Your space <span>/</span> <b>{tab}</b></div><div className="top-right"><span className="date-label">Thursday, 4 December</span><span className={'network '+(online?'':'off')}>{online?'● Online':'○ Offline'}</span><button className="signout" onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></header>
-<div className="content simple-content" key={tab}>{tab==='Home'&&<div className="simple-actions"><button className="button ghost" onClick={()=>setModal('income')}>＋ Add money</button><button className="button dark" onClick={()=>setModal('expense')}>＋ Add expense</button></div>}{tab==='Goals'&&<><div className="goals-heading"><h1 className="simple-title">Savings goals</h1><button className="button dark" onClick={()=>setModal('goal')}>＋ New goal</button></div>{goals.length===0?<div className="panel empty-goals">No goals yet. Create one to start tracking your savings.</div>:<div className="goals-list">{goals.map(g=><article className="panel goal-card" key={g.id}><div className="goal-title"><div><h2>{g.name}</h2><p>{money(g.target)} / {g.frequency.replace(/ly$/,'')}</p></div><span>{Math.min(100,Math.round(g.saved/g.target*100))}%</span></div><div className="goal-progress"><i style={{width:`${Math.min(100,g.saved/g.target*100)}%`}}/></div><div className="goal-foot"><span>{money(g.saved)} saved</span><span>{money(Math.max(0,g.target-g.saved))} to go</span></div><button className="load-more" onClick={()=>{setActiveGoal(g);setModal('contribution')}}>＋ Add savings</button></article>)}</div>}</>}{tab==='Reports'&&<><h1 className="simple-title">Reports</h1><div className="panel report-card"><h2>Spending by category</h2>{cats.map(c=>{const value=tx.filter(t=>t.kind==='expense'&&t.category===c.name).reduce((a,t)=>a+t.amount,0);return <div className="bar-row" key={c.id}><div className="bar-label">{c.name}<b>{money(value)}</b></div><div className="bar-track"><i style={{width:`${Math.max(2,value/maxCat*100)}%`,background:c.color}}/></div></div>})}<h2 className="report-week">Spending trend</h2><div className="chart-bars report-chart">{['M','T','W','T','F','S','S'].map((d,i)=><div className="chart-col" key={i}><div className="chart-bar" style={{height:[35,58,42,79,50,24,16][i]+'%'}}/><small>{d}</small></div>)}</div></div></>}{tab==='Home'&&<><article className="balance-card simple-balance"><div className="card-top"><span>BALANCE</span><span>BDT</span></div><div className="balance-amount">{money(income-spent)}</div></article><section className="simple-history"><div className="history-heading"><h2>Recent expenses</h2><button className="more" onClick={()=>setModal('category')}>Categories</button></div><div className="transactions">{tx.filter(t=>t.kind==='expense').slice(0,shown).map(t=>{const c=cats.find(x=>x.name===t.category);return <div className="transaction" key={t.id}><span className="tx-icon" style={{background:(c?.color||'#aaa')+'22',color:c?.color||'#aaa'}}>{c?.icon||'•'}</span><span className="tx-main"><b>{t.title}</b><small>{t.category} · {t.date}</small></span><span className="tx-amount">−{money(t.amount)}</span></div>})}</div>{tx.filter(t=>t.kind==='expense').length>shown&&<button className="load-more" onClick={()=>setShown(shown+10)}>Load more</button>}</section></>}</div>
+<div className="content simple-content" key={tab}>{tab==='Home'&&<div className="simple-actions"><button className="button ghost" onClick={()=>setModal('income')}>＋ Add money</button><button className="button dark" onClick={()=>setModal('expense')}>＋ Add expense</button></div>}{tab==='Goals'&&<><div className="goals-heading"><h1 className="simple-title">Savings goals</h1><button className="button dark" onClick={()=>setModal('goal')}>＋ New goal</button></div>{goals.length===0?<div className="panel empty-goals">No goals yet. Create one to start tracking your savings.</div>:<div className="goals-list">{goals.map(g=><article className="panel goal-card" key={g.id}><div className="goal-title"><div><h2>{g.name}</h2><p>{money(g.target)} / {g.frequency.replace(/ly$/,'')}</p></div><span>{Math.min(100,Math.round(g.saved/g.target*100))}%</span></div><div className="goal-progress"><i style={{width:`${Math.min(100,g.saved/g.target*100)}%`}}/></div><div className="goal-foot"><span>{money(g.saved)} saved</span><span>{money(Math.max(0,g.target-g.saved))} to go</span></div><button className="load-more" onClick={()=>{setActiveGoal(g);setModal('contribution')}}>＋ Add savings</button></article>)}</div>}</>}{tab==='Reports'&&<><h1 className="simple-title">Reports</h1><div className="panel report-card"><h2>Spending by category</h2>{cats.map(c=>{const value=tx.filter(t=>t.kind==='expense'&&t.category===c.name).reduce((a,t)=>a+t.amount,0);return <div className="bar-row" key={c.id}><div className="bar-label">{c.name}<b>{money(value)}</b></div><div className="bar-track"><i style={{width:`${Math.max(2,value/maxCat*100)}%`,background:c.color}}/></div></div>})}<h2 className="report-week">Spending trend</h2><div className="chart-bars report-chart">{['M','T','W','T','F','S','S'].map((d,i)=><div className="chart-col" key={i}><div className="chart-bar" style={{height:[35,58,42,79,50,24,16][i]+'%'}}/><small>{d}</small></div>)}</div></div></>}{tab==='Home'&&<><article className="balance-card simple-balance"><div className="card-top"><span>BALANCE</span><span>BDT</span></div><div className="balance-amount">{money(income-spent)}</div></article><section className="simple-history"><div className="history-heading"><h2>Recent expenses</h2><div className="history-tools"><span className="swipe-hint">Swipe left for actions</span><button className="more" onClick={()=>setModal('category')}>Categories</button></div></div><div className="transactions">{tx.filter(t=>t.kind==='expense').slice(0,shown).map(t=><SwipeExpenseRow key={t.id} tx={t} cats={cats} open={openExpenseId===t.id} onSwipe={open=>setOpenExpenseId(open?t.id:null)} onEdit={()=>{setActiveExpense(t);setOpenExpenseId(null);setModal('edit');}} onDelete={()=>{setActiveExpense(t);setOpenExpenseId(null);setModal('delete');}}/>)}</div>{tx.filter(t=>t.kind==='expense').length>shown&&<button className="load-more" onClick={()=>setShown(shown+10)}>Load more</button>}</section></>}</div>
 <nav className="mobile-nav">{['Home','Goals','Reports'].map((x,i)=><button key={x} onClick={()=>setTab(x)} className={tab===x?'selected':''}><span>{['⌂','◎','▥'][i]}</span>{x}</button>)}</nav>
-{modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setModal(null)}>×</button>{modal==='goal'?<GoalForm onSave={addGoal}/>:modal==='contribution'?(activeGoal?<ContributionForm goal={activeGoal} onSave={addSaving}/>:null):modal==='category'?<CategoryForm onSave={addCategory}/>:<TransactionForm kind={modal} cats={cats} onSave={addTx}/>}</div></div>}{notice&&<div className="toast">✓ &nbsp; {notice}</div>}
+{modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setModal(null)}>×</button>{modal==='edit'?(activeExpense?<TransactionForm kind="expense" cats={cats} initial={activeExpense} onSave={(title,amount,category,_kind,note)=>void updateExpense(activeExpense,title,amount,category,note)}/>:null):modal==='delete'?(activeExpense?<DeleteExpenseForm expense={activeExpense} onCancel={()=>setModal(null)} onConfirm={()=>void deleteExpense(activeExpense)}/>:null):modal==='goal'?<GoalForm onSave={addGoal}/>:modal==='contribution'?(activeGoal?<ContributionForm goal={activeGoal} onSave={addSaving}/>:null):modal==='category'?<CategoryForm onSave={addCategory}/>:<TransactionForm kind={modal} cats={cats} onSave={addTx}/>}</div></div>}{notice&&<div className="toast">✓ &nbsp; {notice}</div>}
 </section></main>}
-function TransactionForm({kind,cats,onSave}:{kind:Kind;cats:Category[];onSave:(t:string,a:number,c:string,k:Kind,n:string)=>void}){const [title,setTitle]=useState(''),[amount,setAmount]=useState(''),[category,setCategory]=useState(kind==='income'?'Income':cats[0]?.name||'Other'),[note,setNote]=useState('');return <form onSubmit={e=>{e.preventDefault();if(title&&+amount>0)onSave(title,+amount,category,kind,note);}}><div className="eyebrow">QUICK ENTRY</div><h2>{kind==='expense'?'Add an expense':'Add money'}</h2><p className="form-sub">A small note now makes your picture clearer later.</p><label>What was it for?<input required autoFocus placeholder={kind==='expense'?'e.g. Lunch at the market':'e.g. Monthly salary'} value={title} onChange={e=>setTitle(e.target.value)}/></label><label>Amount <span className="currency-hint">BDT ৳</span><input required type="number" min="1" placeholder="0" value={amount} onChange={e=>setAmount(e.target.value)}/></label><label>Category<select value={category} onChange={e=>setCategory(e.target.value)}>{kind==='income'?<option>Income</option>:cats.map(c=><option key={c.id}>{c.name}</option>)}</select></label><label>Note <span className="optional">Optional</span><input placeholder="Anything you’d like to remember" value={note} onChange={e=>setNote(e.target.value)}/></label><button className="button dark submit">Save {kind==='expense'?'expense':'money'} <span>↗</span></button><div className="local-note">⌁ &nbsp; Saved securely on this device, even offline</div></form>}
+function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Category[];open:boolean;onSwipe:(open:boolean)=>void;onEdit:()=>void;onDelete:()=>void}) {
+  const touchStart=useRef<number|null>(null);
+  const category=cats.find(item=>item.name===tx.category);
+  function onKeyDown(event:KeyboardEvent<HTMLDivElement>) {
+    if(event.key==='ArrowLeft') {event.preventDefault();onSwipe(true);}
+    if(event.key==='ArrowRight'||event.key==='Escape') {event.preventDefault();onSwipe(false);}
+  }
+  return <div className="expense-swipe-row">
+    <div className="expense-actions" aria-hidden={!open}>
+      <button type="button" className="expense-action edit" disabled={!open} tabIndex={open?0:-1} onClick={onEdit}>Edit</button>
+      <button type="button" className="expense-action delete" disabled={!open} tabIndex={open?0:-1} onClick={onDelete}>Delete</button>
+    </div>
+    <div className={'transaction expense-swipe-surface'+(open?' is-open':'')} role="group" tabIndex={0} aria-label={tx.title+', '+money(tx.amount)+', expense. Swipe left or press the left arrow for actions.'}
+      onTouchStart={event=>{touchStart.current=event.touches[0]?.clientX??null;}}
+      onTouchEnd={event=>{const start=touchStart.current;touchStart.current=null;if(start===null)return;const delta=event.changedTouches[0].clientX-start;if(delta<-42)onSwipe(true);if(delta>42)onSwipe(false);}}
+      onTouchCancel={()=>{touchStart.current=null;}}
+      onKeyDown={onKeyDown}>
+      <span className="tx-icon" style={{background:(category?.color||'#aaa')+'22',color:category?.color||'#aaa'}}>{category?.icon||'•'}</span>
+      <span className="tx-main"><b>{tx.title}</b><small>{tx.category} · {tx.date}</small></span>
+      <span className="tx-amount">−{money(tx.amount)}</span>
+    </div>
+  </div>;
+}
+
+function TransactionForm({kind,cats,onSave,initial}:{kind:Kind;cats:Category[];onSave:(t:string,a:number,c:string,k:Kind,n:string)=>void;initial?:Tx}) {
+  const [title,setTitle]=useState(initial?.title??'');
+  const [amount,setAmount]=useState(initial?String(initial.amount):'');
+  const [category,setCategory]=useState(initial?.category??(kind==='income'?'Income':cats[0]?.name||'Other'));
+  const [note,setNote]=useState(initial?.note??'');
+  return <form onSubmit={event=>{event.preventDefault();if(title.trim()&&Number(amount)>0)onSave(title.trim(),Number(amount),category,kind,note.trim());}}>
+    <h2>{initial?'Edit expense':kind==='expense'?'Add an expense':'Add money'}</h2>
+    <label>What was it for?<input required autoFocus placeholder={kind==='expense'?'e.g. Lunch at the market':'e.g. Monthly salary'} value={title} onChange={event=>setTitle(event.target.value)}/></label>
+    <label>Amount <span className="currency-hint">BDT ৳</span><input required type="number" min="1" placeholder="0" value={amount} onChange={event=>setAmount(event.target.value)}/></label>
+    <label>Category<select value={category} onChange={event=>setCategory(event.target.value)}>{kind==='income'?<option>Income</option>:cats.map(item=><option key={item.id}>{item.name}</option>)}</select></label>
+    <label>Note <span className="optional">Optional</span><input placeholder="Anything you’d like to remember" value={note} onChange={event=>setNote(event.target.value)}/></label>
+    <button className="button dark submit">{initial?'Save changes':kind==='expense'?'Save expense':'Save money'} <span>↗</span></button>
+    <div className="local-note">⌁ &nbsp; Saved on this device, even offline</div>
+  </form>;
+}
+
+function DeleteExpenseForm({expense,onCancel,onConfirm}:{expense:Tx;onCancel:()=>void;onConfirm:()=>void}) {
+  return <div role="alertdialog" aria-modal="true" aria-labelledby="delete-expense-title" aria-describedby="delete-expense-copy">
+    <h2 id="delete-expense-title">Delete this expense?</h2>
+    <p className="form-sub" id="delete-expense-copy">“{expense.title}” · {money(expense.amount)}</p>
+    <div className="delete-expense-actions">
+      <button type="button" className="button ghost" onClick={onCancel}>Cancel</button>
+      <button type="button" className="button danger" onClick={onConfirm}>Delete expense</button>
+    </div>
+  </div>;
+}
+
 function CategoryForm({onSave}:{onSave:(n:string,i:string)=>void}){const [name,setName]=useState(''),[icon,setIcon]=useState('✦');return <form onSubmit={e=>{e.preventDefault();if(name.trim())onSave(name.trim(),icon);}}><div className="eyebrow">MAKE IT YOURS</div><h2>New category</h2><p className="form-sub">Give a part of your life a little space.</p><label>Category name<input autoFocus required placeholder="e.g. Weekend trips" value={name} onChange={e=>setName(e.target.value)}/></label><label>Choose a symbol<select value={icon} onChange={e=>setIcon(e.target.value)}>{['✦','◒','↗','⌁','◇','✳','♡','☕','⌂'].map(x=><option key={x}>{x}</option>)}</select></label><button className="button dark submit">Create category <span>↗</span></button></form>}
 
 function GoalForm({onSave}:{onSave:(name:string,target:number,frequency:Goal['frequency'])=>void}){const [name,setName]=useState(''),[target,setTarget]=useState(''),[frequency,setFrequency]=useState<Goal['frequency']>('monthly');return <form onSubmit={e=>{e.preventDefault();if(name.trim()&&+target>0)onSave(name.trim(),+target,frequency);}}><h2>New savings goal</h2><label>What are you saving for?<input autoFocus required placeholder="e.g. A new bike" value={name} onChange={e=>setName(e.target.value)}/></label><label>Saving target<input type="number" min="1" required placeholder="5000" value={target} onChange={e=>setTarget(e.target.value)}/></label><label>How often?<select value={frequency} onChange={e=>setFrequency(e.target.value as Goal['frequency'])}><option value="daily">Daily</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></label><button className="button dark submit">Create goal</button></form>}

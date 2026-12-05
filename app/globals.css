@@ -117,3 +117,25 @@ html,body{background:#0b1018}
 .auth-text-button{display:block;margin:10px 0 0 auto;padding:3px 0;border:0;background:transparent;color:#b9dcff;font:inherit;font-size:13px;font-weight:500;text-decoration:underline;text-underline-offset:3px}
 .auth-back{margin:15px auto 0}
 .auth-card label+label{margin-top:17px}
+
+.history-tools{display:flex;align-items:center;gap:13px}
+.swipe-hint{color:#8997a6;font-size:11px}
+.expense-swipe-row{position:relative;overflow:hidden;border-top:1px solid #202a23}
+.expense-swipe-row+.expense-swipe-row{border-top:0}
+.expense-swipe-row .transaction{border-top:0}
+.expense-swipe-surface{position:relative;z-index:1;background:#111813;transition:transform .22s cubic-bezier(.2,.8,.2,1);touch-action:pan-y;cursor:grab}
+.expense-swipe-surface.is-open{transform:translateX(-144px)}
+.expense-actions{position:absolute;inset:0 0 0 auto;width:144px;display:grid;grid-template-columns:1fr 1fr}
+.expense-action{border:0;font-size:13px;font-weight:600;transition:filter .18s,opacity .18s}
+.expense-action:disabled{opacity:0;pointer-events:none}
+.expense-action.edit{background:#1e3b55;color:#c9e7ff}
+.expense-action.delete{background:#4a252b;color:#ffd5d4}
+.expense-action:hover{filter:brightness(1.18)}
+.expense-action:focus-visible,.delete-expense-actions button:focus-visible{position:relative;z-index:2;outline:2px solid #8fc8ff;outline-offset:-3px}
+.swipe-hint{white-space:nowrap}
+.delete-expense-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
+.delete-expense-actions .button{min-height:44px;padding:0 16px;font-size:14px}
+.button.danger{background:#a63d46;border:1px solid #bd5058;color:#fff}
+.button.danger:hover{background:#bd4650}
+@media(max-width:430px){.history-tools{gap:9px}.swipe-hint{font-size:10px}.history-heading h2{font-size:16px!important}}
+@media(prefers-reduced-motion:reduce){.expense-swipe-surface{transition:none}}
