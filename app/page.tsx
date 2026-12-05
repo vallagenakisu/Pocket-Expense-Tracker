@@ -10,20 +10,26 @@ const money=(v:number)=>new Intl.NumberFormat('en-BD',{style:'currency',currency
 
 export default function Home(){const [passwordRecovery,setPasswordRecovery]=useState(false),[tab,setTab]=useState('Home'),[shown,setShown]=useState(10),[tx,setTx]=useState<Tx[]>([]),[cats,setCats]=useState(seedCategories),[goals,setGoals]=useState<Goal[]>([]),[modal,setModal]=useState<'expense'|'income'|'category'|'goal'|'contribution'|'edit'|'delete'|null>(null),[activeExpense,setActiveExpense]=useState<Tx|null>(null),[openExpenseId,setOpenExpenseId]=useState<string|null>(null),[online,setOnline]=useState(true),[syncing,setSyncing]=useState(false),[syncMessage,setSyncMessage]=useState(''),[notice,setNotice]=useState(''),[signedIn,setSignedIn]=useState(false),[activeGoal,setActiveGoal]=useState<Goal|null>(null),[booting,setBooting]=useState(true),[authLoading,setAuthLoading]=useState(true);
 const syncLock=useRef(false);
-useEffect(()=>{const up=()=>{const connected=navigator.onLine;setOnline(connected);if(connected)void syncAccount().then(ok=>{if(ok)setSyncMessage('Everything is up to date');});else setSyncMessage('Offline. Changes are saved on this device.');};window.addEventListener('online',up);window.addEventListener('offline',up);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!supabase){setAuthLoading(false);setBooting(false);}else{let live=true;supabase.auth.getSession().then(({data})=>{if(live)void activateSession(data.session);});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(live&&event==='PASSWORD_RECOVERY')setPasswordRecovery(true);if(live&&(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'))setTimeout(()=>void activateSession(session),0);});return()=>{live=false;subscription.unsubscribe();window.removeEventListener('online',up);window.removeEventListener('offline',up);};}return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',up);};},[]);
-async function activateSession(session:Session|null){if(!session){localStore.setUser(null);setSignedIn(false);setTx([]);setGoals([]);setCats(seedCategories);setAuthLoading(false);setBooting(false);return;}localStore.setUser(session.user.id);setSignedIn(true);setAuthLoading(false);setBooting(true);try{const [savedTx,savedCats,savedGoals]=await Promise.all([localStore.transactions(),localStore.categories(),localStore.goals()]);setTx(savedTx.sort((a,b)=>b.date.localeCompare(a.date)));if(savedCats.length)setCats(savedCats);setGoals(savedGoals);}finally{setBooting(false);}if(navigator.onLine)void syncAccount().then(ok=>{if(ok)setSyncMessage('Everything is up to date');});}
+useEffect(()=>{const up=()=>{const connected=navigator.onLine;setOnline(connected);if(connected)void syncAccount().then(error=>{if(!error)setSyncMessage('Everything is up to date');});else setSyncMessage('Offline. Changes are saved on this device.');};window.addEventListener('online',up);window.addEventListener('offline',up);if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});if(!supabase){setAuthLoading(false);setBooting(false);}else{let live=true;supabase.auth.getSession().then(({data})=>{if(live)void activateSession(data.session);});const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{if(live&&event==='PASSWORD_RECOVERY')setPasswordRecovery(true);if(live&&(event==='INITIAL_SESSION'||event==='SIGNED_IN'||event==='SIGNED_OUT'||event==='PASSWORD_RECOVERY'))setTimeout(()=>void activateSession(session),0);});return()=>{live=false;subscription.unsubscribe();window.removeEventListener('online',up);window.removeEventListener('offline',up);};}return()=>{window.removeEventListener('online',up);window.removeEventListener('offline',up);};},[]);
+async function activateSession(session:Session|null){if(!session){localStore.setUser(null);setSignedIn(false);setTx([]);setGoals([]);setCats(seedCategories);setAuthLoading(false);setBooting(false);return;}localStore.setUser(session.user.id);setSignedIn(true);setAuthLoading(false);setBooting(true);try{const [savedTx,savedCats,savedGoals]=await Promise.all([localStore.transactions(),localStore.categories(),localStore.goals()]);setTx(savedTx.sort((a,b)=>b.date.localeCompare(a.date)));if(savedCats.length)setCats(savedCats);setGoals(savedGoals);}finally{setBooting(false);}if(navigator.onLine)void syncAccount().then(error=>{if(!error)setSyncMessage('Everything is up to date');});}
 
-async function syncAccount():Promise<boolean>{
+function syncFailure(action:string,error:{message?:string;code?:string;status?:number}) {
+  const code=error.code||error.status;
+  return `${action}${code?` (${code})`:''}: ${error.message||'Supabase rejected the request.'}`;
+}
+async function syncAccount():Promise<string|null>{
   try {
-    if(!supabase||!navigator.onLine)return false;
-    const {data:{session}}=await supabase.auth.getSession();
-    if(!session)return false;
+    if(!supabase)return 'Supabase is not configured.';
+    if(!navigator.onLine)return 'The device is offline.';
+    const {data:{session},error:sessionError}=await supabase.auth.getSession();
+    if(sessionError)return syncFailure('Read session',sessionError);
+    if(!session)return 'Your session expired. Sign in again.';
     const user_id=session.user.id;
     localStore.setUser(user_id);
 
     for(const deleted of await localStore.deletedTransactions()){
       const {error}=await supabase.from('transactions').delete().eq('user_id',user_id).eq('id',deleted.id);
-      if(error)return false;
+      if(error)return syncFailure('Delete transaction',error);
       await localStore.clearDeletedTransaction(deleted.id);
     }
 
@@ -32,15 +38,15 @@ async function syncAccount():Promise<boolean>{
     const localGoals=await localStore.goals();
     if(localTx.length){
       const {error}=await supabase.from('transactions').upsert(localTx.map(({synced,...t})=>({...t,user_id})));
-      if(error)return false;
+      if(error)return syncFailure('Save transactions',error);
     }
     if(localCats.length){
       const {error}=await supabase.from('categories').upsert(localCats.map(c=>({...c,user_id})),{onConflict:'id'});
-      if(error)return false;
+      if(error)return syncFailure('Save categories',error);
     }
     if(localGoals.length){
       const {error}=await supabase.from('savings_goals').upsert(localGoals.map(g=>({...g,user_id})),{onConflict:'id'});
-      if(error)return false;
+      if(error)return syncFailure('Save savings goals',error);
     }
 
     const [txResult,catsResult,goalsResult]=await Promise.all([
@@ -48,7 +54,9 @@ async function syncAccount():Promise<boolean>{
       supabase.from('categories').select('*').eq('user_id',user_id),
       supabase.from('savings_goals').select('*').eq('user_id',user_id),
     ]);
-    if(txResult.error||catsResult.error||goalsResult.error)return false;
+    if(txResult.error)return syncFailure('Read transactions',txResult.error);
+    if(catsResult.error)return syncFailure('Read categories',catsResult.error);
+    if(goalsResult.error)return syncFailure('Read savings goals',goalsResult.error);
     if(txResult.data){
       const merged=txResult.data.map((r:any)=>({id:r.id,kind:r.kind,title:r.title,category:r.category,amount:Number(r.amount),date:r.date,note:r.note,synced:true} as Tx));
       for(const t of merged)await localStore.saveTransaction(t);
@@ -64,9 +72,9 @@ async function syncAccount():Promise<boolean>{
       for(const g of merged)await localStore.saveGoal(g);
       setGoals(merged);
     }
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch(error) {
+    return error instanceof Error?error.message:String(error);
   }
 }
 async function syncNow(){
@@ -77,7 +85,7 @@ async function syncNow(){
   if(!navigator.onLine){
     message='Offline. Changes are saved here and will sync when you reconnect.';
   } else {
-    message=await syncAccount()?'Everything is up to date':'Sync failed. Check your connection and try again.';
+    const error=await syncAccount();message=error?`Sync failed · ${error}`:'Everything is up to date';
   }
   syncLock.current=false;
   setSyncing(false);
