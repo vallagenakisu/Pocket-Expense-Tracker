@@ -139,8 +139,31 @@ html,body{background:#0b1018}
 .button.danger:hover{background:#bd4650}
 @media(max-width:430px){.history-tools{gap:9px}.swipe-hint{font-size:10px}.history-heading h2{font-size:16px!important}}
 @media(prefers-reduced-motion:reduce){.expense-swipe-surface{transition:none}}
-.sync-now{white-space:nowrap;border:1px solid #355371;border-radius:8px;background:#142334;color:#b9dcff;padding:7px 10px;font-size:12px;font-weight:600;transition:background-color .18s,border-color .18s,opacity .18s}
-.sync-now:hover:not(:disabled){background:#1b3047;border-color:#55789d}
-.sync-now:disabled{opacity:.65;cursor:wait}
-.sync-now:focus-visible{outline:2px solid #8fc8ff;outline-offset:2px}
-@media(max-width:700px){.sync-now{padding:6px 8px;font-size:11px}.top-right{gap:8px}}
+.minimal .mobile-nav button{min-width:0;flex:1}
+.sync-screen{min-height:calc(100dvh - 154px);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 0 28px}
+.sync-screen .simple-title{margin:0 0 10px;color:#eaf4ff}
+.sync-orbit{position:relative;width:min(66vw,248px);aspect-ratio:1;display:grid;place-items:center;margin:0 auto 22px}
+.sync-orbit::before,.sync-orbit::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.sync-orbit::before{inset:13px;border:1px solid #273e55}
+.sync-orbit::after{inset:30px;border:1px solid #1e3247}
+.sync-orbit-ring{position:absolute;inset:0;border:1px dashed #456b8b;border-radius:50%;opacity:.86}
+.sync-orbit-ring::after{content:"";position:absolute;left:50%;top:-4px;width:9px;height:9px;border-radius:50%;background:#9bd5ff;box-shadow:0 0 14px #72beff85}
+.sync-orbit-button{position:relative;z-index:1;width:158px;height:158px;border:1px solid #44698a;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;background:#14263a;color:#d8eeff;box-shadow:0 14px 38px #0006, inset 0 0 28px #3971a21c;transition:transform .2s,border-color .2s,background-color .2s}
+.sync-orbit-button b{font-size:18px;font-weight:650;letter-spacing:.03em}
+.sync-glyph{font-size:31px;line-height:1;transition:transform .2s}
+.sync-orbit-button:hover:not(:disabled){transform:scale(1.035);background:#1a3048;border-color:#6b9bc3}
+.sync-orbit-button:active:not(:disabled){transform:scale(.98)}
+.sync-orbit-button:disabled{cursor:wait}
+.sync-orbit.is-syncing .sync-orbit-ring{animation:sync-spin 2.2s linear infinite;border-color:#9bd5ff}
+.sync-orbit.is-syncing::before{animation:sync-breathe 1.6s ease-in-out infinite;border-color:#527ea2}
+.sync-orbit.is-syncing .sync-glyph{animation:sync-spin 1.2s linear infinite}
+.sync-orbit.is-offline .sync-orbit-ring{border-color:#405066;opacity:.55}
+.sync-orbit.is-offline .sync-orbit-ring::after{background:#718197;box-shadow:none}
+.sync-state{max-width:32ch;margin:0;color:#cedae7;font-size:15px;line-height:1.5}
+.sync-connection{margin-top:11px;font-size:13px}
+.sync-connection.connected{color:#9bd5ff}
+.sync-connection.disconnected{color:#aab4c0}
+@keyframes sync-spin{to{transform:rotate(360deg)}}
+@keyframes sync-breathe{50%{inset:8px;border-color:#79b6e7;opacity:.45}}
+@media(max-width:700px){.sync-screen{min-height:calc(100dvh - 148px);padding:0 0 22px}.sync-orbit{width:min(64vw,232px)}.sync-orbit-button{width:148px;height:148px}.sync-screen .simple-title{font-size:25px;margin-bottom:12px}}
+@media(prefers-reduced-motion:reduce){.sync-orbit.is-syncing .sync-orbit-ring,.sync-orbit.is-syncing::before,.sync-orbit.is-syncing .sync-glyph{animation:none}}
