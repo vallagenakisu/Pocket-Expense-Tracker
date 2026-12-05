@@ -161,7 +161,9 @@ return <main className="app-shell minimal"><aside className="rail"><a className=
 </section></main>}
 function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Category[];open:boolean;onSwipe:(open:boolean)=>void;onEdit:()=>void;onDelete:()=>void}) {
   const pointerStart=useRef<{x:number;y:number}|null>(null);
+  const touchStart=useRef<{x:number;y:number}|null>(null);
   const category=cats.find(item=>item.name===tx.category);
+  function finishSwipe(start:{x:number;y:number}|null,x:number,y:number){if(!start)return;const deltaX=x-start.x,deltaY=y-start.y;if(Math.abs(deltaX)<36||Math.abs(deltaX)<Math.abs(deltaY)*1.2)return;onSwipe(deltaX<0);}
   function onKeyDown(event:KeyboardEvent<HTMLDivElement>) {
     if(event.key==='ArrowLeft') {event.preventDefault();onSwipe(true);}
     if(event.key==='ArrowRight'||event.key==='Escape') {event.preventDefault();onSwipe(false);}
@@ -173,8 +175,11 @@ function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Cate
     </div>
     <div className={'transaction expense-swipe-surface'+(open?' is-open':'')} role="group" tabIndex={0} aria-label={tx.title+', '+money(tx.amount)+', expense. Swipe left or press the left arrow for actions.'}
       onPointerDown={event=>{if(event.isPrimary&&event.button===0){pointerStart.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}}
-      onPointerUp={event=>{const start=pointerStart.current;pointerStart.current=null;if(!start)return;const deltaX=event.clientX-start.x,deltaY=event.clientY-start.y;if(Math.abs(deltaX)<36||Math.abs(deltaX)<Math.abs(deltaY)*1.2)return;onSwipe(deltaX<0);}}
+      onPointerUp={event=>{const start=pointerStart.current;pointerStart.current=null;finishSwipe(start,event.clientX,event.clientY);}}
       onPointerCancel={()=>{pointerStart.current=null;}}
+      onTouchStart={event=>{const touch=event.touches[0];touchStart.current=touch?{x:touch.clientX,y:touch.clientY}:null;}}
+      onTouchEnd={event=>{const start=touchStart.current,touch=event.changedTouches[0];touchStart.current=null;if(touch)finishSwipe(start,touch.clientX,touch.clientY);}}
+      onTouchCancel={()=>{touchStart.current=null;}}
       onKeyDown={onKeyDown}>
       <span className="tx-icon" style={{background:(category?.color||'#aaa')+'22',color:category?.color||'#aaa'}}>{category?.icon||'•'}</span>
       <span className="tx-main"><b>{tx.title}</b><small>{tx.category} · {tx.date}</small></span>
