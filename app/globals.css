@@ -123,7 +123,7 @@ html,body{background:#0b1018}
 .expense-swipe-row{position:relative;overflow:hidden;border-top:1px solid #202a23}
 .expense-swipe-row+.expense-swipe-row{border-top:0}
 .expense-swipe-row .transaction{border-top:0}
-.expense-swipe-surface{position:relative;z-index:1;background:#111813;transition:transform .22s cubic-bezier(.2,.8,.2,1);touch-action:pan-y;cursor:grab}
+.expense-swipe-surface{position:relative;z-index:1;background:#111813;transition:transform .22s cubic-bezier(.2,.8,.2,1);touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
 .expense-swipe-surface.is-open{transform:translateX(-144px)}
 .expense-actions{position:absolute;inset:0 0 0 auto;width:144px;display:grid;grid-template-columns:1fr 1fr}
 .expense-action{border:0;font-size:13px;font-weight:600;transition:filter .18s,opacity .18s}

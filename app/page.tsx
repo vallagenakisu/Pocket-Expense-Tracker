@@ -160,7 +160,7 @@ return <main className="app-shell minimal"><aside className="rail"><a className=
 {modal&&<div className="modal-backdrop" onClick={()=>setModal(null)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setModal(null)}>×</button>{modal==='edit'?(activeExpense?<TransactionForm kind="expense" cats={cats} initial={activeExpense} onSave={(title,amount,category,_kind,note)=>void updateExpense(activeExpense,title,amount,category,note)}/>:null):modal==='delete'?(activeExpense?<DeleteExpenseForm expense={activeExpense} onCancel={()=>setModal(null)} onConfirm={()=>void deleteExpense(activeExpense)}/>:null):modal==='goal'?<GoalForm onSave={addGoal}/>:modal==='contribution'?(activeGoal?<ContributionForm goal={activeGoal} onSave={addSaving}/>:null):modal==='category'?<CategoryForm onSave={addCategory}/>:<TransactionForm kind={modal} cats={cats} onSave={addTx}/>}</div></div>}{notice&&<div className="toast">✓ &nbsp; {notice}</div>}
 </section></main>}
 function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Category[];open:boolean;onSwipe:(open:boolean)=>void;onEdit:()=>void;onDelete:()=>void}) {
-  const touchStart=useRef<number|null>(null);
+  const pointerStart=useRef<{x:number;y:number}|null>(null);
   const category=cats.find(item=>item.name===tx.category);
   function onKeyDown(event:KeyboardEvent<HTMLDivElement>) {
     if(event.key==='ArrowLeft') {event.preventDefault();onSwipe(true);}
@@ -172,9 +172,9 @@ function SwipeExpenseRow({tx,cats,open,onSwipe,onEdit,onDelete}:{tx:Tx;cats:Cate
       <button type="button" className="expense-action delete" disabled={!open} tabIndex={open?0:-1} onClick={onDelete}>Delete</button>
     </div>
     <div className={'transaction expense-swipe-surface'+(open?' is-open':'')} role="group" tabIndex={0} aria-label={tx.title+', '+money(tx.amount)+', expense. Swipe left or press the left arrow for actions.'}
-      onTouchStart={event=>{touchStart.current=event.touches[0]?.clientX??null;}}
-      onTouchEnd={event=>{const start=touchStart.current;touchStart.current=null;if(start===null)return;const delta=event.changedTouches[0].clientX-start;if(delta<-42)onSwipe(true);if(delta>42)onSwipe(false);}}
-      onTouchCancel={()=>{touchStart.current=null;}}
+      onPointerDown={event=>{if(event.isPrimary&&event.button===0){pointerStart.current={x:event.clientX,y:event.clientY};event.currentTarget.setPointerCapture(event.pointerId);}}}
+      onPointerUp={event=>{const start=pointerStart.current;pointerStart.current=null;if(!start)return;const deltaX=event.clientX-start.x,deltaY=event.clientY-start.y;if(Math.abs(deltaX)<36||Math.abs(deltaX)<Math.abs(deltaY)*1.2)return;onSwipe(deltaX<0);}}
+      onPointerCancel={()=>{pointerStart.current=null;}}
       onKeyDown={onKeyDown}>
       <span className="tx-icon" style={{background:(category?.color||'#aaa')+'22',color:category?.color||'#aaa'}}>{category?.icon||'•'}</span>
       <span className="tx-main"><b>{tx.title}</b><small>{tx.category} · {tx.date}</small></span>
