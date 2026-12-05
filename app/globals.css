@@ -163,6 +163,13 @@ html,body{background:#0b1018}
 .sync-connection{margin-top:11px;font-size:13px}
 .sync-connection.connected{color:#9bd5ff}
 .sync-connection.disconnected{color:#aab4c0}
+.app-update{width:min(100%,300px);margin-top:26px;display:grid;justify-items:center;gap:9px}
+.app-update-button{min-height:46px;padding:0 22px;border:1px solid #35506b;border-radius:10px;background:#17283b;color:#d7eaff;font-size:14px;font-weight:650;transition:background-color .2s,border-color .2s,transform .2s}
+.app-update-button:hover:not(:disabled){background:#20364d;border-color:#6385a5;transform:translateY(-1px)}
+.app-update-button:active:not(:disabled){transform:translateY(0)}
+.app-update-button:disabled{cursor:wait;opacity:.68}
+.app-update-button:focus-visible{outline:2px solid #9bd5ff;outline-offset:3px}
+.app-update-message{min-height:18px;max-width:34ch;margin:0;color:#aebfd0;font-size:12px;line-height:1.45}
 @keyframes sync-spin{to{transform:rotate(360deg)}}
 @keyframes sync-breathe{50%{inset:8px;border-color:#79b6e7;opacity:.45}}
 @media(max-width:700px){.sync-screen{min-height:calc(100dvh - 148px);padding:0 0 22px}.sync-orbit{width:min(64vw,232px)}.sync-orbit-button{width:148px;height:148px}.sync-screen .simple-title{font-size:25px;margin-bottom:12px}}
