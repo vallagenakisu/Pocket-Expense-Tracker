@@ -1,4 +1,5 @@
-// Reading bank SMS (City Bank "CITYTOUCH TXN" messages) into transactions.
+// Reading bank SMS (City Bank "CITYTOUCH TXN" transfers and "E-COMM/POS TXN"
+// card purchases) into transactions.
 //
 // Used by the app, by the Mac export script (scripts/export-bank-sms.mjs, run
 // with Node's built-in TypeScript support, so keep this file free of imports,
@@ -68,13 +69,14 @@ export function parseBankSms(body: string): ParsedBankSms {
   const fee = feeMatch ? toNumber(feeMatch[2]) : 0;
   const feeLabel = feeMatch ? `${feeMatch[1] ? feeMatch[1].toUpperCase() + ' f' : 'F'}ee` : null;
 
-  // City Bank: "Tk. 2,730 Withdrawal" / "Tk. 2,730 Deposit"
-  const known = text.match(new RegExp(`(?:Tk|BDT)\\.?\\s*${NUMBER}\\s+(Withdrawal|Deposit)\\b`, 'i'));
+  // City Bank: "Tk. 2,730 Withdrawal" / "Tk. 2,730 Deposit" / "Tk. 450 Purchased" (card)
+  // The amount is on a line of its own, which ads and notices never have.
+  const known = text.match(new RegExp(`^\\s*(?:Tk|BDT)\\.?\\s*${NUMBER}\\s+(Withdrawal|Deposit|Purchased)\\s*$`, 'im'));
   if (known) {
     const direction: BankDirection = known[2].toLowerCase() === 'deposit' ? 'deposit' : 'withdrawal';
     const amount = toNumber(known[1]);
     if (!(amount > 0)) return { type: 'other' };
-    return { type: 'transaction', direction, amount, fee, feeLabel, balance, account, date, exact: true, key: ['citytouch', date, direction, amount, balance, account].join('|') };
+    return { type: 'transaction', direction, amount, fee, feeLabel, balance, account, date, exact: true, key: ['citybank', date, direction, amount, balance, account].join('|') };
   }
 
   // Other formats: a best guess, shown to the user as such. Needs an amount, a

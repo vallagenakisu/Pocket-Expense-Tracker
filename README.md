@@ -42,11 +42,11 @@ iPhone does not let web apps sync in the background while closed, so changes go 
 
 ## Bank SMS import
 
-Pocket can turn City Bank SMS (`CITYTOUCH TXN` messages) into entries. Nothing is added until you answer **"What was this for?"** for each one. Open it from **Home → Bank SMS**; a banner on Home shows how many are waiting.
+Pocket can turn City Bank SMS (`CITYTOUCH TXN` transfers and `E-COMM/POS TXN` card purchases) into entries. Nothing is added until you answer **"What was this for?"** for each one. Open it from **Home → Bank SMS**; a banner on Home shows how many are waiting.
 
 - **Old messages (Mac):** if your SMS also appear in Messages on your Mac, run `node scripts/export-bank-sms.mjs` (Node 23.6+) from this folder. It reads the Messages database read-only and saves only the transaction messages to `~/Downloads/pocket-bank-sms.txt`; one-time passwords and other texts are left out. Then in Pocket choose **Import old messages → Choose the export file**. macOS asks for **Full Disk Access** for the app you run the command in (System Settings → Privacy & Security). Options: `--sender "CITY BANK"`, `--out <file>`, `--show-other` (list messages it did not recognise).
 - **Pasting:** you can also paste one or more messages into the same screen.
-- **New messages (iPhone):** in **Bank SMS → New messages automatically**, create an import key and follow the steps to add a Shortcuts automation (*Message contains `CITYTOUCH TXN`* → *Get Contents of URL*). Each new SMS is sent to `sms_inbox_push()` in Supabase, which refuses one-time passwords and anything that is not a transaction. The key is stored only as a hash; **Make a new key** or **Turn off** stops the old one.
+- **New messages (iPhone):** in **Bank SMS → New messages automatically**, create an import key and follow the steps to add a Shortcuts automation (*Message contains `Balance`* → *Get Contents of URL*). Each new SMS is sent to `sms_inbox_push()` in Supabase, which refuses one-time passwords and anything that is not a transaction. The key is stored only as a hash; **Make a new key** or **Turn off** stops the old one.
 - **No duplicates:** the bank sometimes sends the same SMS twice, and a message can arrive both from the iPhone and from the Mac export. Copies of one transaction (same date, type, amount, balance and account) are reviewed once. If an entry you typed yourself matches (same day, amount with or without the fee), Pocket offers **"Yes, that's it"** instead of adding it twice.
 - **Fees:** the NPSB fee is added to the amount by default; untick it to leave it out.
 - Other banks' debit/credit messages are read as a best guess and marked so you can check the amount.

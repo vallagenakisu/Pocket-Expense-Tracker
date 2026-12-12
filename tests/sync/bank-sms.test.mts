@@ -33,6 +33,9 @@ const D1 = txn('12,000', 'Deposit', '20,250');
   const d = parseBankSms(D1) as BankTransaction;
   assert.deepEqual([d.direction, d.amount, d.balance], ['deposit', 12000, 20250]);
   ok('reads a City Bank deposit');
+  const card = parseBankSms('11-Dec-2026\nE-COMM/POS TXN\nTk. 640 Purchased\nTk. 7,610 Balance\nA/C: 1234***5678\nPlease rate us: https://s.cbl.fyi/s/Pq7') as BankTransaction;
+  assert.deepEqual([card.direction, card.amount, card.balance, card.fee, card.date, card.exact], ['withdrawal', 640, 7610, 0, '2026-12-11', true]);
+  ok('reads a City Bank card purchase');
   assert.equal(parseBankSms(otp('1,500.00')).type, 'otp');
   assert.equal(parseBankSms('Get 20% cashback on Tk 5,000 purchase this Eid! T&C apply').type, 'other');
   assert.equal(parseBankSms('Dear customer, our branches stay closed on Friday.').type, 'other');
@@ -124,6 +127,8 @@ assert.equal(((await db.query('select count(*)::int n from public.bank_messages'
 ok('one-time passwords and other messages are never stored');
 
 assert.deepEqual(await inbox(db, key, W1), { status: 'added' });
+assert.deepEqual(await inbox(db, key, '11-Dec-2026\nE-COMM/POS TXN\nTk. 640 Purchased\nTk. 7,610 Balance\nA/C: 1234***5678'), { status: 'added' });
+await db.exec(`delete from public.bank_messages where body like '%E-COMM%'`);
 assert.deepEqual(await inbox(db, key, W1), { status: 'duplicate' });
 const row = (await db.query(`select id, status, field_clock from public.bank_messages`)).rows[0] as { id: string; status: string; field_clock: Record<string, string> };
 assert.equal(row.id, await bankMessageId(U, W1));
