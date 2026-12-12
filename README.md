@@ -10,6 +10,10 @@ A Next.js app-router PWA designed for an iPhone home-screen shortcut. Everything
 4. `npm run dev` for development. The service worker is turned off in development so you always see fresh code.
 5. To try offline mode, run the production build: `npm run build && npm start`, open http://localhost:3000 once, then go offline (DevTools → Network → Offline) and reload.
 
+### Local test mode (no sign-in)
+
+To try the interface without an account, add `NEXT_PUBLIC_LOCAL_TEST=1` to `.env.local` and restart `npm run dev` (or rebuild for `npm start`). The app opens as a local test user with its own on-device data and never contacts Supabase, so sync, other devices and sign-out cannot be tested this way. It only switches on for pages opened from `localhost` or a private network address (192.168.x.x, 10.x.x.x, 172.16–31.x.x), and Vercel builds never read `.env.local`, so the deployed site always asks for sign-in. Remove the line and rebuild to sign in again.
+
 ## Supabase
 
 - **New project:** run [`supabase/schema.sql`](supabase/schema.sql) in the SQL editor.

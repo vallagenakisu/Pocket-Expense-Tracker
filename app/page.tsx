@@ -41,6 +41,30 @@ const INITIAL_STATUS: SyncStatus = {
   live: false,
 };
 
+/**
+ * Local test mode: open the app without signing in, for trying the interface.
+ * Needs NEXT_PUBLIC_LOCAL_TEST=1 at build time (only .env.local sets it; Vercel
+ * builds never read that file) AND a page opened from this computer or the
+ * local network, so it can never switch on for the deployed site.
+ */
+const LOCAL_TEST_USER = "local-test";
+function isLocalTestMode() {
+  if (process.env.NEXT_PUBLIC_LOCAL_TEST !== "1") return false;
+  const host = location.hostname;
+  return (
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "[::1]" ||
+    /^(192\.168|10)\.\d+\.\d+(\.\d+)?$/.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(host)
+  );
+}
+/** Never called: in local test mode the engine is always "offline". */
+const LOCAL_TEST_CLIENT: SyncClient = {
+  rpc: () => Promise.reject(new Error("Local test mode does not sync.")),
+  auth: { getSession: async () => ({ data: { session: null } }) },
+};
+
 function timeAgo(iso: string | null, now: number) {
   if (!iso) return "not yet";
   const seconds = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
@@ -96,7 +120,8 @@ export default function Home() {
     [signedIn, setSignedIn] = useState(false),
     [activeGoal, setActiveGoal] = useState<Goal | null>(null),
     [booting, setBooting] = useState(true),
-    [authLoading, setAuthLoading] = useState(true);
+    [authLoading, setAuthLoading] = useState(true),
+    [localTest, setLocalTest] = useState(false);
   const storeRef = useRef<LocalStore | null>(null),
     engineRef = useRef<SyncEngine | null>(null),
     activeUser = useRef<string | null>(null),
@@ -147,6 +172,41 @@ export default function Home() {
     activeUser.current = null;
   }, []);
 
+  const startAccount = useCallback(
+    async (userId: string, localOnly: boolean) => {
+      // Token refreshes and repeated sign-in events for the same account change nothing.
+      if (activeUser.current === userId) return;
+      stopAccount();
+      activeUser.current = userId;
+      setSignedIn(true);
+      setAuthLoading(false);
+      setBooting(true);
+      const store = new LocalStore(userId, browserHlc());
+      storeRef.current = store;
+      try {
+        await reload();
+      } finally {
+        setBooting(false);
+      }
+      const client = localOnly ? LOCAL_TEST_CLIENT : (supabase as unknown as SyncClient | null);
+      if (!client || storeRef.current !== store) return;
+      const engine = new SyncEngine({
+        client,
+        store,
+        userId,
+        onDataChanged: () => void reload(),
+        onStatus: setSyncStatus,
+        // Local test mode never contacts Supabase: the engine only seeds the
+        // default categories and counts changes; it never tries to sync.
+        ...(localOnly ? { isOnline: () => false, attachListeners: false } : {}),
+      });
+      engineRef.current = engine;
+      await engine.start();
+      await reload();
+    },
+    [reload, stopAccount],
+  );
+
   const activateSession = useCallback(
     async (session: Session | null) => {
       if (!session) {
@@ -162,33 +222,9 @@ export default function Home() {
         setBooting(false);
         return;
       }
-      // Token refreshes and repeated sign-in events for the same account change nothing.
-      if (activeUser.current === session.user.id) return;
-      stopAccount();
-      activeUser.current = session.user.id;
-      setSignedIn(true);
-      setAuthLoading(false);
-      setBooting(true);
-      const store = new LocalStore(session.user.id, browserHlc());
-      storeRef.current = store;
-      try {
-        await reload();
-      } finally {
-        setBooting(false);
-      }
-      if (!supabase || storeRef.current !== store) return;
-      const engine = new SyncEngine({
-        client: supabase as unknown as SyncClient,
-        store,
-        userId: session.user.id,
-        onDataChanged: () => void reload(),
-        onStatus: setSyncStatus,
-      });
-      engineRef.current = engine;
-      await engine.start();
-      await reload();
+      await startAccount(session.user.id, false);
     },
-    [reload, stopAccount],
+    [startAccount, stopAccount],
   );
 
   useEffect(() => {
@@ -244,7 +280,11 @@ export default function Home() {
     }
 
     let unsubscribe = () => {};
-    if (!supabase) {
+    const testMode = isLocalTestMode();
+    setLocalTest(testMode);
+    if (testMode) {
+      void startAccount(LOCAL_TEST_USER, true);
+    } else if (!supabase) {
       setAuthLoading(false);
       setBooting(false);
     } else {
@@ -273,7 +313,7 @@ export default function Home() {
       if ("serviceWorker" in navigator)
         navigator.serviceWorker.removeEventListener("controllerchange", controllerChanged);
     };
-  }, [activateSession, stopAccount]);
+  }, [activateSession, startAccount, stopAccount]);
 
   /** Save locally first (works offline), then let the engine send it. */
   async function persist(work: (store: LocalStore) => Promise<void>) {
@@ -296,6 +336,10 @@ export default function Home() {
   async function syncNow() {
     const engine = engineRef.current;
     if (!engine || syncStatus.state === "syncing") return;
+    if (localTest) {
+      showNotice("Local test mode · nothing is sent to the cloud", 3200);
+      return;
+    }
     if (!navigator.onLine) {
       showNotice("Offline · your changes are safe on this device", 3200);
       return;
@@ -379,7 +423,9 @@ export default function Home() {
     ),
     1,
   );
-  const status = statusLine(syncStatus, online);
+  const status = localTest
+    ? { tone: "offline", text: "Local test mode · not syncing" }
+    : statusLine(syncStatus, online);
 
   async function addTx(title: string, amount: number, category: string, kind: Kind, note: string) {
     const item: Tx = {
@@ -471,7 +517,7 @@ export default function Home() {
     );
   if (passwordRecovery)
     return <PasswordRecoveryGate onDone={() => setPasswordRecovery(false)} />;
-  if (!supabase || !signedIn) return <AuthGate configured={!!supabase} />;
+  if (!signedIn || (!supabase && !localTest)) return <AuthGate configured={!!supabase} />;
   return (
     <main className="app-shell minimal">
       <section className="main">
@@ -489,9 +535,11 @@ export default function Home() {
               <i aria-hidden="true" />
               {status.text}
             </button>
-            <button className="signout" onClick={() => void supabase?.auth.signOut()}>
-              Sign out
-            </button>
+            {!localTest && (
+              <button className="signout" onClick={() => void supabase?.auth.signOut()}>
+                Sign out
+              </button>
+            )}
           </div>
         </header>
         {updateReady && (
@@ -528,7 +576,9 @@ export default function Home() {
                 </button>
               </div>
               <p className="sync-state" aria-live="polite">
-                {syncStatus.state === "error" && syncStatus.error
+                {localTest
+                  ? "Local test mode: everything stays on this device and nothing is sent to the cloud. Remove NEXT_PUBLIC_LOCAL_TEST from .env.local and rebuild to sign in again."
+                  : syncStatus.state === "error" && syncStatus.error
                   ? syncStatus.error
                   : !online
                     ? "You are offline. Everything you add is saved on this device and syncs by itself when you reconnect."
