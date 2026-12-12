@@ -1,22 +1,53 @@
 # Pocket — expense PWA
 
-A Next.js app-router PWA designed for an iPhone home-screen shortcut. It keeps transactions and categories in IndexedDB so entries are available offline, and the service worker caches the app shell. Supabase SQL and environment setup are included for the remote account layer.
+A Next.js app-router PWA designed for an iPhone home-screen shortcut. Everything you enter is saved on the device first (IndexedDB), so the app works fully offline, and a sync engine keeps every signed-in device in step with Supabase automatically.
 
 ## Run locally
 
 1. Install Node.js 20.9+.
 2. `npm install`
-3. `npm run dev`
-4. Open the local URL in Safari or a desktop browser.
+3. Copy `.env.example` to `.env.local` and fill in your **test** Supabase project's URL and publishable/anon key.
+4. `npm run dev` for development. The service worker is turned off in development so you always see fresh code.
+5. To try offline mode, run the production build: `npm run build && npm start`, open http://localhost:3000 once, then go offline (DevTools → Network → Offline) and reload.
 
 ## Supabase
 
-Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor. For an existing project, run the additive sync migration [`supabase/migrations/20261206180000_conflict_safe_sync.sql`](supabase/migrations/20261206180000_conflict_safe_sync.sql) before using this version. Copy `.env.example` to `.env.local` with the project URL and publishable/anon key. Row-level security scopes data to the signed-in user. Enable the configured Supabase Auth sign-in method and allow your local and production URLs in Auth → URL Configuration. Offline data is stored in a separate IndexedDB database for each signed-in user.
+- **New project:** run [`supabase/schema.sql`](supabase/schema.sql) in the SQL editor.
+- **Existing project:** run [`supabase/migrations/20261213000000_seamless_sync.sql`](supabase/migrations/20261213000000_seamless_sync.sql). It is safe to run more than once and works whether or not the older `20261206180000_conflict_safe_sync.sql` was applied.
+- Enable the Supabase Auth sign-in method you use, and allow your local, tunnel and production URLs in Auth → URL Configuration.
+- Live updates use Supabase Realtime; the migration adds the tables to the `supabase_realtime` publication.
+
+> **Production:** the version currently on Vercel writes to the tables directly, and the migration removes that permission. Run the migration on the production project at the same time as you deploy this version.
+
+## How sync works
+
+- **Saved here first.** Every add, edit and delete is written to IndexedDB and queued as a field-level change, with a hybrid-logical-clock reading for each field.
+- **Syncs by itself.** At start-up, about a second after each change, when the app returns to the foreground, when the network comes back, when another device changes something (Realtime), and every minute while open. Failed attempts retry after 2 s, 5 s, 15 s, 30 s, then every 60 s. One browser tab syncs at a time.
+- **Merges without asking.** `sync_push()` applies a field only if its clock is newer than the cloud's, so edits to different fields on different devices both survive and the latest edit wins per field. Deletes always win.
+- **Downloads only what changed.** `sync_pull()` returns rows changed after the device's cursor, in pages of 500, so there is no 1,000-row limit.
+- **Never blocked by one bad change.** The cloud refuses an invalid change on its own (for example an amount over 12 digits). That change is shown in the Sync tab with **Try again** or **Discard**, and everything else keeps syncing.
+- **Savings add up.** Each "Add savings" is its own record, so contributions made on two devices are both counted.
+- **Default categories** use the same ids on every device, so they never duplicate; categories created with the same name on two devices are merged.
+- **Upgrading devices.** Data saved by earlier versions (both the original and the conflict-safe format) is converted automatically. Unsent entries are uploaded, and nothing is lost.
+
+iPhone does not let web apps sync in the background while closed, so changes go out the moment the app is opened again.
+
+### Tests
+
+`npm run test:sync` runs the real migration in an in-memory Postgres (PGlite) and simulates several devices with separate offline databases: offline edits, concurrent edits, deletes, savings contributions, duplicate categories, refused changes, network failures, 1,200+ entries, and upgrades from older versions.
+
+## Offline app and updates
+
+The service worker (`app/sw.js/route.ts`) is regenerated for every build. On first visit it saves the whole app (page, scripts, styles, fonts, icon), so the app opens instantly and works offline. When a new version is deployed, the phone downloads it in the background and shows **"A new version of Pocket is ready · Reload"**.
+
+## Testing on a phone without deploying
+
+Service workers need HTTPS, so a plain `http://<laptop-ip>:3000` will not work offline on a phone. Run `npm run build && npm start`, then expose it with an HTTPS tunnel (for example `npx cloudflared tunnel --url http://localhost:3000`), and add the tunnel URL to Supabase Auth → URL Configuration.
 
 ## iPhone install
 
-Deploy over HTTPS, open the site in Safari on iPhone, tap Share → Add to Home Screen. The manifest and Apple web-app metadata enable standalone display. First visit needs a connection to cache the app shell. Entries created later are stored in IndexedDB.
+Deploy over HTTPS, open the site in Safari on iPhone, tap Share → Add to Home Screen. The first visit needs a connection.
 
 ## Notes
 
-Pocket requires a signed-in Supabase account and scopes local offline storage by account. Local writes enter an IndexedDB outbox; synchronization is serialized per account and applies each mutation through a Postgres RPC with a per-row revision check and idempotency key. Deletes leave server tombstones so another device cannot restore an old copy. Concurrent edits are kept as conflicts for the user to resolve in the Sync view. Keep the publishable/anon key in client configuration and rely on row-level security; never put a service-role key in the client.
+Keep only the publishable/anon key in client configuration and rely on row-level security; never put a service-role key in the client. Clients can only read their own rows; all writes go through the `sync_push()` database function.
