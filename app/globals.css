@@ -164,6 +164,16 @@ html,body{background:#0b1018}
 .sync-connection{margin-top:11px;font-size:13px}
 .sync-connection.connected{color:#9bd5ff}
 .sync-connection.disconnected{color:#aab4c0}
+.sync-conflicts{width:min(100%,620px);margin-top:24px;text-align:left}
+.sync-conflicts>h2{margin:0 0 5px;font-size:17px;color:#eaf4ff}
+.sync-conflicts>p{margin:0 0 12px;color:#aebfd0;font-size:13px;line-height:1.45}
+.sync-conflict{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px;margin-top:9px;border:1px solid #344a60;border-radius:12px;background:#101d2b;text-align:left}
+.sync-conflict>div:first-child{display:grid;gap:5px;min-width:0}
+.sync-conflict b{font-size:14px;color:#e5f2ff;overflow-wrap:anywhere}
+.sync-conflict small{font-size:12px;line-height:1.4;color:#aebfd0}
+.sync-conflict-actions{display:flex;gap:8px;flex-shrink:0}
+.sync-conflict-actions button{min-height:36px;padding:0 11px;border:1px solid #35506b;border-radius:8px;background:#17283b;color:#d7eaff;font-size:12px;font-weight:600}
+.sync-conflict-actions button:last-child{background:#244a6a;border-color:#48759b}
 .app-update{width:min(100%,300px);margin-top:26px;display:grid;justify-items:center;gap:9px}
 .app-update-button{min-height:46px;padding:0 22px;border:1px solid #35506b;border-radius:10px;background:#17283b;color:#d7eaff;font-size:14px;font-weight:650;transition:background-color .2s,border-color .2s,transform .2s}
 .app-update-button:hover:not(:disabled){background:#20364d;border-color:#6385a5;transform:translateY(-1px)}
@@ -174,4 +184,5 @@ html,body{background:#0b1018}
 @keyframes sync-spin{to{transform:rotate(360deg)}}
 @keyframes sync-breathe{50%{inset:8px;border-color:#79b6e7;opacity:.45}}
 @media(max-width:700px){.sync-screen{min-height:calc(100dvh - 148px);padding:0 0 22px}.sync-orbit{width:min(64vw,232px)}.sync-orbit-button{width:148px;height:148px}.sync-screen .simple-title{font-size:25px;margin-bottom:12px}}
+@media(max-width:520px){.sync-conflict{align-items:stretch;flex-direction:column;gap:11px}.sync-conflict-actions{justify-content:flex-end}.sync-conflict-actions button{flex:1}}
 @media(prefers-reduced-motion:reduce){.sync-orbit.is-syncing .sync-orbit-ring,.sync-orbit.is-syncing::before,.sync-orbit.is-syncing .sync-glyph{animation:none}}

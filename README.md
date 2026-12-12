@@ -11,7 +11,7 @@ A Next.js app-router PWA designed for an iPhone home-screen shortcut. It keeps t
 
 ## Supabase
 
-Create a Supabase project, run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor, and copy `.env.example` to `.env.local` with the project URL and publishable/anon key. The schema enables row-level security and limits rows to the authenticated user. Enable Supabase Auth email sign-in. In Supabase Auth → URL Configuration, allow your local URL (`http://localhost:3000/**`) and your Vercel production/preview URLs as redirect URLs. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel Project Settings → Environment Variables, then redeploy. The app uses Supabase passwordless email links; Supabase manages JWT sessions and refresh. Row-level security policies in the schema scope each table to `auth.uid()`. Offline data is stored in a separate IndexedDB database for each signed-in user.
+Create a Supabase project and run [`supabase/schema.sql`](supabase/schema.sql) in its SQL editor. For an existing project, run the additive sync migration [`supabase/migrations/20261206180000_conflict_safe_sync.sql`](supabase/migrations/20261206180000_conflict_safe_sync.sql) before using this version. Copy `.env.example` to `.env.local` with the project URL and publishable/anon key. Row-level security scopes data to the signed-in user. Enable the configured Supabase Auth sign-in method and allow your local and production URLs in Auth → URL Configuration. Offline data is stored in a separate IndexedDB database for each signed-in user.
 
 ## iPhone install
 
@@ -19,4 +19,4 @@ Deploy over HTTPS, open the site in Safari on iPhone, tap Share → Add to Home 
 
 ## Notes
 
-Pocket requires a signed-in Supabase account. The app uses passwordless email links, scopes local offline storage by account, and synchronizes entries, categories, and goals when online. Keep the publishable/anon key in client configuration and rely on row-level security; never put a service-role key in the client.
+Pocket requires a signed-in Supabase account and scopes local offline storage by account. Local writes enter an IndexedDB outbox; synchronization is serialized per account and applies each mutation through a Postgres RPC with a per-row revision check and idempotency key. Deletes leave server tombstones so another device cannot restore an old copy. Concurrent edits are kept as conflicts for the user to resolve in the Sync view. Keep the publishable/anon key in client configuration and rely on row-level security; never put a service-role key in the client.

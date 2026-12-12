@@ -20,3 +20,7 @@ coverage/
 
 # Local duplicated skill installer cache
 .agent/
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/
