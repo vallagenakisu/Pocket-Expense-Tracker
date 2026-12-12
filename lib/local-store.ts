@@ -12,19 +12,22 @@ export type Tx = { id: string; kind: Kind; title: string; category: string; amou
 export type Category = { id: string; name: string; icon: string; color: string; kind: Kind | 'both'; created_at?: string };
 export type Goal = { id: string; name: string; target: number; saved: number; frequency: 'daily' | 'monthly' | 'yearly'; created_at: string };
 export type Contribution = { id: string; goal_id: string; amount: number; date: string; note?: string | null; created_at?: string };
+/** A bank SMS waiting for review, or already reviewed (added as transaction_id, or skipped). */
+export type BankMessage = { id: string; body: string; received_at?: string | null; status: 'pending' | 'added' | 'skipped'; transaction_id?: string | null; created_at?: string };
 
-export type Entity = 'transactions' | 'categories' | 'savings_goals' | 'goal_contributions';
-export type EntityRecord = { transactions: Tx; categories: Category; savings_goals: Goal; goal_contributions: Contribution };
-export const ENTITIES: Entity[] = ['transactions', 'categories', 'savings_goals', 'goal_contributions'];
+export type Entity = 'transactions' | 'categories' | 'savings_goals' | 'goal_contributions' | 'bank_messages';
+export type EntityRecord = { transactions: Tx; categories: Category; savings_goals: Goal; goal_contributions: Contribution; bank_messages: BankMessage };
+export const ENTITIES: Entity[] = ['transactions', 'categories', 'savings_goals', 'goal_contributions', 'bank_messages'];
 
 export const FIELDS: Record<Entity, string[]> = {
   transactions: ['kind', 'title', 'category', 'amount', 'date', 'note', 'created_at'],
   categories: ['name', 'icon', 'color', 'kind', 'created_at'],
   savings_goals: ['name', 'target', 'saved', 'frequency', 'created_at'],
   goal_contributions: ['goal_id', 'amount', 'date', 'note', 'created_at'],
+  bank_messages: ['body', 'received_at', 'status', 'transaction_id', 'created_at'],
 };
 const NUMERIC = new Set(['amount', 'target', 'saved']);
-const STORE: Record<Entity, string> = { transactions: 'transactions', categories: 'categories', savings_goals: 'goals', goal_contributions: 'contributions' };
+const STORE: Record<Entity, string> = { transactions: 'transactions', categories: 'categories', savings_goals: 'goals', goal_contributions: 'contributions', bank_messages: 'bankMessages' };
 const RECORD_STORES = ENTITIES.map((entity) => STORE[entity]);
 
 export type Patch = Record<string, unknown>;
@@ -35,7 +38,7 @@ export type FailedEntry = OutboxEntry & { error: string; failed_at: string; labe
 export type PushResult = { entity: string; id: string; status: 'ok' | 'merged' | 'rejected'; into?: string; error?: string };
 export type PulledChange = { entity: Entity; row: Record<string, unknown> & { id: string; field_clock?: Clock; deleted_at?: string | null } };
 
-const VERSION = 5;
+const VERSION = 6;
 const keyOf = (entity: Entity, id: string) => `${entity}:${id}`;
 
 function request<T>(req: IDBRequest<T>) {
@@ -86,7 +89,7 @@ function recordFromRow(entity: Entity, row: Record<string, unknown>) {
 function labelOf(entity: Entity, values: Record<string, unknown> | undefined) {
   const name = values?.title ?? values?.name;
   if (typeof name === 'string' && name) return name;
-  return entity === 'transactions' ? 'An entry' : entity === 'categories' ? 'A category' : entity === 'savings_goals' ? 'A savings goal' : 'A savings contribution';
+  return entity === 'transactions' ? 'An entry' : entity === 'categories' ? 'A category' : entity === 'savings_goals' ? 'A savings goal' : entity === 'bank_messages' ? 'A bank message' : 'A savings contribution';
 }
 
 function sameValue(a: unknown, b: unknown) {
@@ -104,8 +107,14 @@ function openDatabase(name: string, idb: IDBFactory, hlc: Hlc) {
       if (!db.objectStoreNames.contains('outbox')) db.createObjectStore('outbox', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('failed')) db.createObjectStore('failed', { keyPath: 'key' });
       if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'k' });
-      if (oldVersion === 0 || oldVersion >= 5) return;
-      migrateLegacy(db, tx, oldVersion, hlc);
+      if (oldVersion === 0) return;
+      if (oldVersion < 5) {
+        migrateLegacy(db, tx, oldVersion, hlc);
+      } else if (oldVersion < 6) {
+        // v6 added bank messages. Pulls made by v5 skipped them, so download everything once.
+        tx.objectStore('meta').put({ k: 'cursor', v: 0 });
+        tx.objectStore('meta').put({ k: 'reconcile', v: true });
+      }
     };
     req.onsuccess = () => {
       const db = req.result;

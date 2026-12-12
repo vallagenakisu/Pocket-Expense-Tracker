@@ -30,7 +30,7 @@ const PUSH_BATCH = 50;
 const PULL_PAGE = 500;
 const RETRY_DELAYS = [2_000, 5_000, 15_000, 30_000, 60_000];
 const PERIODIC_MS = 60_000;
-const TABLES = ['transactions', 'categories', 'savings_goals', 'goal_contributions'];
+const TABLES = ['transactions', 'categories', 'savings_goals', 'goal_contributions', 'bank_messages'];
 
 export const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
   { name: 'Food & dining', icon: '◒', color: '#e6a277', kind: 'expense' },

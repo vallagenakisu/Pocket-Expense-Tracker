@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:sync": "node tests/sync/database.test.mjs && tsx tests/sync/devices.test.mts && tsx tests/sync/legacy.test.mts"
+    "test:sync": "node tests/sync/database.test.mjs && tsx tests/sync/devices.test.mts && tsx tests/sync/legacy.test.mts && tsx tests/sync/bank-sms.test.mts"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.1",
