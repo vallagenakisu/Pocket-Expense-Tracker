@@ -202,6 +202,11 @@ export default function Home() {
       });
       engineRef.current = engine;
       await engine.start();
+      if (localOnly) {
+        // Sample data from a gitignored file on this computer, if there is one.
+        const { seedLocalTestData } = await import("@/lib/local-test-data");
+        await seedLocalTestData(store).catch(() => undefined);
+      }
       await reload();
     },
     [reload, stopAccount],

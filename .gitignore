@@ -27,3 +27,6 @@ supabase/.temp/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+
+# Sample data for local test mode (stays on this computer)
+/public/local-test-data.json

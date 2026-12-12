@@ -12,7 +12,7 @@ A Next.js app-router PWA designed for an iPhone home-screen shortcut. Everything
 
 ### Local test mode (no sign-in)
 
-To try the interface without an account, add `NEXT_PUBLIC_LOCAL_TEST=1` to `.env.local` and restart `npm run dev` (or rebuild for `npm start`). The app opens as a local test user with its own on-device data and never contacts Supabase, so sync, other devices and sign-out cannot be tested this way. It only switches on for pages opened from `localhost` or a private network address (192.168.x.x, 10.x.x.x, 172.16–31.x.x), and Vercel builds never read `.env.local`, so the deployed site always asks for sign-in. Remove the line and rebuild to sign in again.
+To try the interface without an account, add `NEXT_PUBLIC_LOCAL_TEST=1` to `.env.local` and restart `npm run dev` (or rebuild for `npm start`). The app opens as a local test user with its own on-device data and never contacts Supabase. To start with sample data, put a `public/local-test-data.json` file on your computer; it is gitignored, so it is never committed or deployed. The first time local test mode opens, it adds the file's `transactions`, `goals` and `contributions` (format in [`lib/local-test-data.ts`](lib/local-test-data.ts); dates are given as `daysAgo`). To start again from the sample data, clear the site's data in the browser (DevTools → Application → Clear site data). Because it never contacts Supabase, sync, other devices and sign-out cannot be tested this way. It only switches on for pages opened from `localhost` or a private network address (192.168.x.x, 10.x.x.x, 172.16–31.x.x), and Vercel builds never read `.env.local`, so the deployed site always asks for sign-in. Remove the line and rebuild to sign in again.
 
 ## Supabase
 
