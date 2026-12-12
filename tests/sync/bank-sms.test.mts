@@ -8,7 +8,7 @@ import { makeDb, rpc, ROOT } from './pg-harness.mjs';
 import { createHlc, SEED_CLOCK } from '../../lib/hlc.ts';
 import { LocalStore, type BankMessage } from '../../lib/local-store.ts';
 import { SyncEngine } from '../../lib/sync-engine.ts';
-import { bankMessageId, parseBankSms, splitMessages, type BankTransaction } from '../../lib/bank-sms.ts';
+import { bankMessageId, findExistingEntry, parseBankSms, reviewQueue, splitMessages, type BankTransaction } from '../../lib/bank-sms.ts';
 
 let pass = 0;
 const ok = (m: string) => { pass++; console.log('  ✓', m); };
@@ -47,10 +47,29 @@ const D1 = txn('12,000', 'Deposit', '20,250');
   const pasted = splitMessages(`${otp('1,500.00')}\n${W1}\n\n${D1}\n${W1_AGAIN}`);
   assert.equal(pasted.length, 4);
   assert.deepEqual(pasted.map((m) => parseBankSms(m.body).type), ['otp', 'transaction', 'transaction', 'transaction']);
+  const pos = 'Your A/C 1234***5678 has been debited by BDT 450.00 for a POS purchase on 05-Dec-2026.';
+  assert.deepEqual(splitMessages(`${D1}\n${pos}`).map((m) => m.body), [D1, pos]);
   ok('pasted messages are split apart');
   const exported = splitMessages(`# Pocket export\n--- 2026-12-12T08:03:00.000Z\n${W1}\n--- 2026-12-12T09:00:00.000Z\n${D1}\n`);
   assert.deepEqual(exported.map((m) => [m.body, m.receivedAt]), [[W1, '2026-12-12T08:03:00.000Z'], [D1, '2026-12-12T09:00:00.000Z']]);
   ok('export files keep each message and its time');
+
+  const W3 = txn('300', 'Withdrawal', '7,950');
+  const messages = [
+    { id: 'a', body: W1, status: 'pending' as const, received_at: '2026-12-12T08:00:00Z' },
+    { id: 'b', body: W1_AGAIN, status: 'pending' as const, received_at: '2026-12-12T08:01:00Z' },
+    { id: 'c', body: D1, status: 'added' as const, transaction_id: 't1' },
+    { id: 'd', body: txn('12,000', 'Deposit', '20,250', 'Qq1'), status: 'pending' as const },
+    { id: 'e', body: W3.replace('12-Dec-2026', '13-Dec-2026'), status: 'pending' as const },
+  ];
+  const { queue, settled } = reviewQueue(messages, '2026-12-13');
+  assert.deepEqual(queue.map((item) => [item.date, item.messages.map((m) => m.id)]), [['2026-12-13', ['e']], ['2026-12-12', ['a', 'b']]]);
+  assert.deepEqual(settled.map((s) => [s.message.id, s.status, s.transaction_id]), [['d', 'added', 't1']]);
+  ok('review queue: newest first, copies reviewed together, copies of reviewed ones settled');
+  const entries = [{ id: 't9', kind: 'expense', amount: 1510, date: '2026-12-12' }, { id: 't8', kind: 'income', amount: 1500, date: '2026-12-12' }];
+  assert.equal(findExistingEntry(entries, queue[1], new Set())?.id, 't9');
+  assert.equal(findExistingEntry(entries, queue[1], new Set(['t9'])), null);
+  ok('finds an entry already in Pocket (with the fee), unless another message claimed it');
 }
 
 // ---------------------------------------------------------------------------

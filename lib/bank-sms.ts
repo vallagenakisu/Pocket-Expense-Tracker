@@ -92,7 +92,8 @@ export function parseBankSms(body: string): ParsedBankSms {
 /**
  * Split pasted text or an export file into separate messages.
  * Export files mark each message with a line "--- <received time>".
- * Pasted text is split at blank lines and before every "12-Dec-2026" date line.
+ * Pasted text is split at blank lines, before every "12-Dec-2026" date line
+ * and "OTP" line, and after City Bank's closing "Please rate us" line.
  */
 export function splitMessages(text: string): RawMessage[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -119,6 +120,8 @@ export function splitMessages(text: string): RawMessage[] {
     for (const line of lines) {
       if (!line.trim() || DATE_LINE.test(line) || /^\s*OTP\b/i.test(line)) flush();
       if (line.trim()) body.push(line.trimEnd());
+      // City Bank messages end with the survey link.
+      if (/^\s*please rate us\b/i.test(line)) flush();
     }
     flush();
   }
@@ -138,4 +141,55 @@ export async function bankMessageId(userId: string, body: string) {
 export function localDate(iso: string) {
   const d = new Date(iso);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+type StoredMessage = { id: string; body: string; status: 'pending' | 'added' | 'skipped'; received_at?: string | null; transaction_id?: string | null };
+export type ReviewItem<M extends StoredMessage> = {
+  key: string;
+  /** Every copy of this transaction that is still pending (usually one). */
+  messages: M[];
+  parsed: BankTransaction | null;
+  /** The date to give the transaction (YYYY-MM-DD). */
+  date: string;
+};
+
+/**
+ * What still needs a "what was this for?" answer, newest first. Copies of a
+ * transaction that was already added or skipped are returned as `settled`
+ * with the decision to copy onto them.
+ */
+export function reviewQueue<M extends StoredMessage>(messages: M[], today: string) {
+  const groups = new Map<string, { messages: M[]; parsed: BankTransaction | null; decided: M | null }>();
+  for (const message of messages) {
+    const parsed = parseBankSms(message.body);
+    const transaction = parsed.type === 'transaction' ? parsed : null;
+    const key = transaction?.key ?? 'id|' + message.id;
+    const group = groups.get(key) ?? { messages: [], parsed: transaction, decided: null };
+    if (message.status === 'pending') group.messages.push(message);
+    else group.decided ??= message;
+    groups.set(key, group);
+  }
+  const queue: ReviewItem<M>[] = [];
+  const settled: { message: M; status: 'added' | 'skipped'; transaction_id: string | null }[] = [];
+  for (const [key, group] of groups) {
+    if (!group.messages.length) continue;
+    if (group.decided) {
+      for (const message of group.messages) settled.push({ message, status: group.decided.status as 'added' | 'skipped', transaction_id: group.decided.transaction_id ?? null });
+      continue;
+    }
+    const received = group.messages.map((m) => m.received_at).filter((t): t is string => !!t).sort()[0];
+    queue.push({ key, messages: group.messages, parsed: group.parsed, date: group.parsed?.date ?? (received ? localDate(received) : today) });
+  }
+  const receivedOf = (item: ReviewItem<M>) => item.messages[0].received_at ?? '';
+  queue.sort((a, b) => b.date.localeCompare(a.date) || receivedOf(b).localeCompare(receivedOf(a)));
+  return { queue, settled };
+}
+
+/** An entry already in Pocket that is probably this bank transaction (same day, kind and amount, with or without the fee). */
+export function findExistingEntry<T extends { id: string; kind: string; amount: number; date: string }>(entries: T[], item: { date: string; parsed: BankTransaction | null }, taken: Set<string>) {
+  const parsed = item.parsed;
+  if (!parsed) return null;
+  const kind = parsed.direction === 'deposit' ? 'income' : 'expense';
+  const amounts = [parsed.amount, parsed.amount + parsed.fee];
+  return entries.find((t) => !taken.has(t.id) && t.kind === kind && t.date === item.date && amounts.some((a) => Math.abs(a - t.amount) < 0.005)) ?? null;
 }

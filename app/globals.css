@@ -205,3 +205,57 @@ html,body{background:#0b1018}
 .toast{white-space:normal!important;max-width:calc(100vw - 32px);text-align:center}
 @media(max-width:430px){.sync-status{font-size:12px;max-width:52vw}.signout{padding:6px 8px}}
 @media(prefers-reduced-motion:reduce){.sync-status.syncing i{animation:none}}
+
+/* Bank SMS import */
+.modal:has(.bank-hub),.modal:has(.bank-review){max-height:92vh;overflow:auto}
+.bank-banner{display:flex;align-items:center;gap:13px;width:100%;margin:0 0 16px;padding:14px 16px;border:1px solid #3a5f86;border-radius:13px;background:linear-gradient(135deg,#17304a,#132232);color:#e5f2ff;text-align:left;font:inherit;transition:transform .22s cubic-bezier(.16,1,.3,1),border-color .22s}
+.bank-banner:hover{transform:translateY(-2px);border-color:#5d8ab8}
+.bank-banner>span:first-child{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:#8fc8ff;color:#102033;font-size:17px}
+.bank-banner>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.bank-banner b{font-size:14px}.bank-banner small{font-size:12px;color:#aebfd0}
+.bank-banner em{margin-left:auto;font-style:normal;font-weight:700;color:#9bd5ff;font-size:13px;white-space:nowrap}
+.bank-pending{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;margin:0 0 16px;border:1px solid #344a60;border-radius:11px;background:#101d2b;font-size:13px;color:#d7eaff}
+.bank-pending>span{margin-right:auto}.bank-pending .button{font-size:13px;padding:9px 14px;background:#8fc8ff;color:#102033}
+.bank-link{border:0;background:none;color:#9bceff;font-size:13px;text-decoration:underline;text-underline-offset:3px;padding:4px 0}
+.bank-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:#0d1520;border:1px solid #26384b;border-radius:10px}
+.bank-tabs button{min-height:38px;border:0;border-radius:7px;background:transparent;color:#aebbc9;font-size:13px;font-weight:600;line-height:1.2;padding:6px}
+.bank-tabs button[aria-selected=true]{background:#1d2e41;color:#e8f4ff;box-shadow:0 1px 3px #0004}
+.bank-panel{padding-top:6px}
+.modal .bank-panel textarea{display:block;width:100%;margin-top:7px;border:1px solid #34465a;border-radius:7px;background:#0e1621;color:#edf2ec;padding:10px 11px;font:13px/1.45 ui-monospace,Menlo,monospace;resize:vertical;outline:none}
+.modal .bank-panel textarea:focus{border-color:#8fc8ff;box-shadow:0 0 0 3px #8fc8ff1c}
+.modal .bank-panel input[type=file]{height:auto;padding:9px 11px}
+.bank-help{font-size:13px;line-height:1.5;color:#aebfd0;margin:8px 0}
+.bank-help code,.bank-steps code{font:12px ui-monospace,Menlo,monospace;background:#0e1621;border:1px solid #2b3b50;border-radius:5px;padding:1px 5px;color:#d7eaff;overflow-wrap:anywhere}
+.bank-result{margin:12px 0 0;padding:10px 12px;border-radius:9px;background:#13263a;color:#d7eaff;font-size:13px;line-height:1.45}
+.bank-error{margin:10px 0;padding:10px 12px;border-radius:9px;background:#3a1c22;border:1px solid #6b2f38;color:#ffd7dc;font-size:13px}
+.bank-steps{margin:16px 0 4px;padding-left:20px;font-size:13px;line-height:1.55;color:#d7e4f1}
+.bank-steps li{margin:0 0 11px;padding-left:3px}
+.bank-copy{display:flex;align-items:center;gap:8px;margin:7px 0 0;padding:7px 8px 7px 10px;border:1px solid #2b3b50;border-radius:8px;background:#0e1621;min-width:0}
+.bank-copy span{font-size:11px;color:#8fa3b8;flex:0 0 auto}
+.bank-copy code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:12px ui-monospace,Menlo,monospace;color:#d7eaff}
+.bank-copy button,.bank-key-status button,.bank-match button{flex:0 0 auto;min-height:32px;padding:0 11px;border:1px solid #48759b;border-radius:7px;background:#244a6a;color:#e5f2ff;font-size:12px;font-weight:600}
+.bank-key-new{margin:12px 0;padding:12px;border:1px solid #3a5f86;border-radius:11px;background:#13263a}
+.bank-key-new b{font-size:14px;color:#e5f2ff}
+.bank-key-status{display:grid;gap:10px;margin:12px 0;padding:12px;border:1px solid #344a60;border-radius:11px;background:#101d2b;font-size:13px;color:#d7eaff}
+.bank-key-status div{display:flex;gap:8px;flex-wrap:wrap}
+.bank-count{display:block;font-size:12px;color:#8fa3b8;margin:0 34px 10px 0}
+.bank-card{display:grid;gap:5px;padding:16px 18px;border-radius:13px;background:#101d2b;border:1px solid #344a60}
+.bank-card small{font-size:11px;letter-spacing:.6px;text-transform:uppercase;color:#8fa3b8;font-weight:700}
+.bank-card strong{font:600 28px 'Manrope Variable',Manrope,sans-serif;letter-spacing:-.8px;color:#ffb4a8}
+.bank-card.in strong{color:#a6e3a1}
+.bank-card span{font-size:12px;color:#aebfd0;overflow-wrap:anywhere}
+.bank-card em{font-style:normal;font-size:12px;color:#ffd38a}
+.bank-match{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding:10px 12px;border:1px solid #3a5f86;border-radius:10px;background:#13263a;font-size:13px;color:#d7eaff}
+.bank-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.bank-row label{margin-bottom:0}
+.modal .bank-check{display:flex;align-items:center;gap:9px;font-weight:500}
+.modal .bank-check input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:#8fc8ff}
+.modal select:disabled{opacity:.7}
+.bank-original{margin:4px 0 0;font-size:12px;color:#8fa3b8}
+.bank-original summary{cursor:pointer;padding:4px 0}
+.bank-original pre{margin:6px 0 0;padding:10px;border-radius:8px;background:#0e1621;border:1px solid #2b3b50;color:#c9d8e8;font:12px/1.45 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere}
+.bank-actions{display:grid;grid-template-columns:1fr 2fr;gap:10px;margin-top:18px}
+.bank-actions .button{min-height:44px;font-size:14px}
+.bank-actions .button.ghost{background:#162130;border-color:#2b3b50;color:#e8f2fc}
+.bank-actions .button.dark{background:#8fc8ff;color:#102033}
+.button:disabled{opacity:.55;cursor:default}

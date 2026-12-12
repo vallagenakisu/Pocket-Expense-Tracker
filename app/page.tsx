@@ -4,6 +4,7 @@ import type { FormEvent, KeyboardEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { browserHlc } from "@/lib/hlc";
 import {
+  BankMessage,
   Category,
   Contribution,
   FailedEntry,
@@ -14,6 +15,14 @@ import {
 } from "@/lib/local-store";
 import { SyncEngine, type SyncClient, type SyncStatus } from "@/lib/sync-engine";
 import { supabase } from "@/lib/supabase";
+import {
+  bankMessageId,
+  findExistingEntry,
+  parseBankSms,
+  reviewQueue,
+  type RawMessage,
+} from "@/lib/bank-sms";
+import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
 
 const money = (v: number) =>
   new Intl.NumberFormat("en-BD", {
@@ -97,6 +106,7 @@ export default function Home() {
     [cats, setCats] = useState<Category[]>([]),
     [goals, setGoals] = useState<Goal[]>([]),
     [contributions, setContributions] = useState<Contribution[]>([]),
+    [bankMessages, setBankMessages] = useState<BankMessage[]>([]),
     [failedItems, setFailedItems] = useState<FailedEntry[]>([]),
     [modal, setModal] = useState<
       | "expense"
@@ -106,6 +116,8 @@ export default function Home() {
       | "contribution"
       | "edit"
       | "delete"
+      | "bank"
+      | "bank-review"
       | null
     >(null),
     [activeExpense, setActiveExpense] = useState<Tx | null>(null),
@@ -140,12 +152,13 @@ export default function Home() {
     const store = storeRef.current;
     if (!store) return;
     try {
-      const [savedTx, savedCats, savedGoals, savedContributions, failed] =
+      const [savedTx, savedCats, savedGoals, savedContributions, savedBank, failed] =
         await Promise.all([
           store.list("transactions"),
           store.list("categories"),
           store.list("savings_goals"),
           store.list("goal_contributions"),
+          store.list("bank_messages"),
           store.failed(),
         ]);
       if (storeRef.current !== store) return;
@@ -158,6 +171,7 @@ export default function Home() {
       );
       setGoals(savedGoals.sort((a, b) => a.created_at.localeCompare(b.created_at)));
       setContributions(savedContributions);
+      setBankMessages(savedBank);
       setFailedItems(failed);
     } catch {
       /* the database closes during sign-out */
@@ -221,6 +235,7 @@ export default function Home() {
         setGoals([]);
         setCats([]);
         setContributions([]);
+        setBankMessages([]);
         setFailedItems([]);
         setSyncStatus(INITIAL_STATUS);
         setAuthLoading(false);
@@ -428,6 +443,32 @@ export default function Home() {
     ),
     1,
   );
+  const bankReview = useMemo(() => reviewQueue(bankMessages, todayISO()), [bankMessages]);
+  const linkedEntries = useMemo(
+    () => new Set(bankMessages.map((m) => m.transaction_id).filter((id): id is string => !!id)),
+    [bankMessages],
+  );
+  const automation = useMemo<AutomationApi | null>(() => {
+    const client = supabase;
+    if (!client || localTest) return null;
+    const call = async <T,>(fn: string) => {
+      const { data, error } = await client.rpc(fn);
+      if (error)
+        throw new Error(
+          /function .* does not exist|schema cache/i.test(error.message)
+            ? "The cloud database needs the bank SMS update (run the bank_sms_import migration)."
+            : error.message,
+        );
+      return data as T;
+    };
+    return {
+      url: `${process.env.NEXT_PUBLIC_SUPABASE_URL}/rest/v1/rpc/sms_inbox_push`,
+      apiKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "",
+      info: () => call("sms_import_key_info"),
+      create: () => call("sms_import_key_create"),
+      revoke: () => call("sms_import_key_revoke"),
+    };
+  }, [localTest]);
   const status = localTest
     ? { tone: "offline", text: "Local test mode · not syncing" }
     : statusLine(syncStatus, online);
@@ -501,6 +542,49 @@ export default function Home() {
       created_at: new Date().toISOString(),
     };
     if (await persist((store) => store.save("categories", item))) setModal(null);
+  }
+  /** Keep new bank transactions for review. Messages already seen, codes and other texts are left out. */
+  async function importBankMessages(raw: RawMessage[]): Promise<ImportResult | null> {
+    const userId = activeUser.current;
+    // Learn about messages reviewed on other devices first.
+    if (!localTest && navigator.onLine) await engineRef.current?.syncNow().catch(() => undefined);
+    const store = storeRef.current;
+    if (!store || !userId) return null;
+    const result: ImportResult = { added: 0, duplicates: 0, codes: 0, other: 0 };
+    const known = await store.list("bank_messages");
+    const ids = new Set(known.map((m) => m.id));
+    const keys = new Set(known.map((m) => parseBankSms(m.body)).flatMap((p) => (p.type === "transaction" ? [p.key] : [])));
+    const fresh: BankMessage[] = [];
+    for (const message of raw) {
+      const parsed = parseBankSms(message.body);
+      if (parsed.type === "otp") result.codes++;
+      else if (parsed.type === "other" || message.body.length > 2000) result.other++;
+      else {
+        const id = await bankMessageId(userId, message.body);
+        if (ids.has(id) || keys.has(parsed.key)) result.duplicates++;
+        else {
+          ids.add(id);
+          keys.add(parsed.key);
+          fresh.push({ id, body: message.body, received_at: message.receivedAt, status: "pending", created_at: message.receivedAt ?? new Date().toISOString() });
+        }
+      }
+    }
+    // Seeded: a decision made on another device always wins over this import.
+    if (fresh.length && !(await persist(async (s) => { for (const m of fresh) await s.seed("bank_messages", m); }))) return null;
+    result.added = fresh.length;
+    return result;
+  }
+  async function decideBank(messages: BankMessage[], status: "added" | "skipped", transactionId: string | null, entry?: Tx) {
+    return persist(async (store) => {
+      if (entry) await store.save("transactions", entry);
+      for (const m of messages) await store.save("bank_messages", { ...m, status, transaction_id: transactionId });
+    });
+  }
+  async function openBankReview() {
+    // Copies of transactions already decided take the same decision.
+    for (const item of bankReview.settled)
+      await decideBank([item.message], item.status, item.transaction_id);
+    setModal("bank-review");
   }
   async function retryFailed(item: FailedEntry) {
     await storeRef.current?.retryFailed(item.key);
@@ -640,6 +724,9 @@ export default function Home() {
             </section>
           )}
           {tab === "Home" && (
+            <BankBanner count={bankReview.queue.length} onOpen={() => void openBankReview()} />
+          )}
+          {tab === "Home" && (
             <div className="simple-actions">
               <button className="button ghost" onClick={() => setModal("income")}>
                 ＋ Add money
@@ -755,6 +842,9 @@ export default function Home() {
                   <h2>Recent expenses</h2>
                   <div className="history-tools">
                     <span className="swipe-hint">Swipe left for actions</span>
+                    <button className="more" onClick={() => setModal("bank")}>
+                      Bank SMS
+                    </button>
                     <button className="more" onClick={() => setModal("category")}>
                       Categories
                     </button>
@@ -812,7 +902,58 @@ export default function Home() {
               <button className="modal-close" onClick={() => setModal(null)}>
                 ×
               </button>
-              {modal === "edit" ? (
+              {modal === "bank" ? (
+                <BankHub
+                  pending={bankReview.queue.length}
+                  onReview={() => void openBankReview()}
+                  onSkipAll={() =>
+                    void decideBank(bankReview.queue.flatMap((item) => item.messages), "skipped", null).then(
+                      (saved) => saved && showNotice("Skipped"),
+                    )
+                  }
+                  onImport={importBankMessages}
+                  automation={automation}
+                />
+              ) : modal === "bank-review" ? (
+                bankReview.queue[0] ? (
+                  <BankReview
+                    key={bankReview.queue[0].key}
+                    item={bankReview.queue[0]}
+                    remaining={bankReview.queue.length}
+                    cats={cats}
+                    existing={findExistingEntry(tx, bankReview.queue[0], linkedEntries)}
+                    onAdd={(values) => {
+                      const entry: Tx = {
+                        id: crypto.randomUUID(),
+                        kind: values.kind,
+                        title: values.title,
+                        category: values.category,
+                        amount: values.amount,
+                        date: values.date,
+                        note: values.note || null,
+                        created_at: new Date().toISOString(),
+                      };
+                      void decideBank(bankReview.queue[0].messages, "added", entry.id, entry).then(
+                        (saved) => saved && showNotice(`Added “${values.title}”`),
+                      );
+                    }}
+                    onSkip={() => void decideBank(bankReview.queue[0].messages, "skipped", null)}
+                    onLink={(entry) =>
+                      void decideBank(bankReview.queue[0].messages, "added", entry.id).then(
+                        (saved) => saved && showNotice(`Matched with “${entry.title}”`),
+                      )
+                    }
+                  />
+                ) : (
+                  <div className="bank-done">
+                    <h2>All caught up</h2>
+                    <p className="form-sub">Every bank transaction has been reviewed.</p>
+                    <button className="button dark submit" onClick={() => setModal(null)}>
+                      Done <span>↗</span>
+                    </button>
+                  </div>
+                )
+              ) : modal === "edit" ? (
                 activeExpense ? (
                   <TransactionForm
                     kind="expense"
