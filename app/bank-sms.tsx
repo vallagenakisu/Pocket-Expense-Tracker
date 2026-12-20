@@ -277,8 +277,10 @@ function AutomationPanel({ api }: { api: AutomationApi | null }) {
           On your iPhone, open <b>Shortcuts</b> → <b>Automation</b> → <b>＋</b> → <b>Message</b>.
         </li>
         <li>
-          Set <b>Message Contains</b> to <code>Balance</code> (every City Bank transaction SMS has it; one-time
-          passwords don’t). Choose <b>Run Immediately</b>, then <b>Next</b> → <b>New Blank Automation</b>.
+          Leave <b>Sender</b> empty. City Bank texts from a name, not a number, so there is no contact to pick.
+          Set only <b>Message Contains</b> to <code>A/C</code>, which every City Bank transaction SMS has. Pocket
+          refuses one-time passwords and other texts and never saves them. Choose <b>Run Immediately</b>, then{" "}
+          <b>Next</b> → <b>New Blank Automation</b>.
         </li>
         <li>
           Add the action <b>Get Contents of URL</b> and paste this URL:
