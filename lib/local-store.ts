@@ -6,10 +6,22 @@
 // returns, keeping any local edit that is newer than the cloud copy.
 
 import { SEED_CLOCK, type Hlc } from './hlc';
+import type { EntryKind } from './ledger';
 
 export type Kind = 'expense' | 'income';
-export type Tx = { id: string; kind: Kind; title: string; category: string; amount: number; date: string; note?: string | null; created_at?: string };
-export type Category = { id: string; name: string; icon: string; color: string; kind: Kind | 'both'; created_at?: string };
+/**
+ * An entry. New entries move money from_account → to_account ('outside', 'unallocated',
+ * 'savings' or a bucket id); entries from before buckets have neither (see lib/ledger.ts).
+ */
+export type Tx = {
+  id: string; kind: EntryKind; title: string; category: string; amount: number; date: string;
+  note?: string | null; merchant?: string | null; from_account?: string | null; to_account?: string | null; created_at?: string;
+};
+/** A category; the expense ones are the buckets. */
+export type Category = {
+  id: string; name: string; icon: string; color: string; kind: Kind | 'both';
+  monthly_budget?: number | null; warning_threshold?: number | null; archived_at?: string | null; created_at?: string;
+};
 export type Goal = { id: string; name: string; target: number; saved: number; frequency: 'daily' | 'monthly' | 'yearly'; created_at: string };
 export type Contribution = { id: string; goal_id: string; amount: number; date: string; note?: string | null; created_at?: string };
 /** A bank SMS waiting for review, or already reviewed (added as transaction_id, or skipped). */
@@ -20,13 +32,13 @@ export type EntityRecord = { transactions: Tx; categories: Category; savings_goa
 export const ENTITIES: Entity[] = ['transactions', 'categories', 'savings_goals', 'goal_contributions', 'bank_messages'];
 
 export const FIELDS: Record<Entity, string[]> = {
-  transactions: ['kind', 'title', 'category', 'amount', 'date', 'note', 'created_at'],
-  categories: ['name', 'icon', 'color', 'kind', 'created_at'],
+  transactions: ['kind', 'title', 'category', 'amount', 'date', 'note', 'merchant', 'from_account', 'to_account', 'created_at'],
+  categories: ['name', 'icon', 'color', 'kind', 'monthly_budget', 'warning_threshold', 'archived_at', 'created_at'],
   savings_goals: ['name', 'target', 'saved', 'frequency', 'created_at'],
   goal_contributions: ['goal_id', 'amount', 'date', 'note', 'created_at'],
   bank_messages: ['body', 'received_at', 'status', 'transaction_id', 'created_at'],
 };
-const NUMERIC = new Set(['amount', 'target', 'saved']);
+const NUMERIC = new Set(['amount', 'target', 'saved', 'monthly_budget', 'warning_threshold']);
 const STORE: Record<Entity, string> = { transactions: 'transactions', categories: 'categories', savings_goals: 'goals', goal_contributions: 'contributions', bank_messages: 'bankMessages' };
 const RECORD_STORES = ENTITIES.map((entity) => STORE[entity]);
 
@@ -38,7 +50,7 @@ export type FailedEntry = OutboxEntry & { error: string; failed_at: string; labe
 export type PushResult = { entity: string; id: string; status: 'ok' | 'merged' | 'rejected'; into?: string; error?: string };
 export type PulledChange = { entity: Entity; row: Record<string, unknown> & { id: string; field_clock?: Clock; deleted_at?: string | null } };
 
-const VERSION = 6;
+const VERSION = 7;
 const keyOf = (entity: Entity, id: string) => `${entity}:${id}`;
 
 function request<T>(req: IDBRequest<T>) {
@@ -76,7 +88,7 @@ export function pickFields(entity: Entity, source: Record<string, unknown>): Pat
     let value = source[field];
     if (NUMERIC.has(field) && value !== null) value = Number(value);
     if (field === 'date' && typeof value === 'string') value = value.slice(0, 10);
-    if (field === 'note' && value === '') value = null;
+    if ((field === 'note' || field === 'merchant') && value === '') value = null;
     patch[field] = value;
   }
   return patch;
@@ -110,8 +122,8 @@ function openDatabase(name: string, idb: IDBFactory, hlc: Hlc) {
       if (oldVersion === 0) return;
       if (oldVersion < 5) {
         migrateLegacy(db, tx, oldVersion, hlc);
-      } else if (oldVersion < 6) {
-        // v6 added bank messages. Pulls made by v5 skipped them, so download everything once.
+      } else if (oldVersion < 7) {
+        // v6 added bank messages and v7 bucket fields. Older pulls skipped them, so download everything once.
         tx.objectStore('meta').put({ k: 'cursor', v: 0 });
         tx.objectStore('meta').put({ k: 'reconcile', v: true });
       }
