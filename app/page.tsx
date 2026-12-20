@@ -1,18 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { FormEvent, KeyboardEvent } from "react";
+import type { FormEvent } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { browserHlc } from "@/lib/hlc";
-import {
-  BankMessage,
-  Category,
-  Contribution,
-  FailedEntry,
-  Goal,
-  Kind,
-  LocalStore,
-  Tx,
-} from "@/lib/local-store";
+import { BankMessage, Category, FailedEntry, LocalStore, Tx } from "@/lib/local-store";
 import { SyncEngine, type SyncClient, type SyncStatus } from "@/lib/sync-engine";
 import { supabase } from "@/lib/supabase";
 import {
@@ -22,25 +13,61 @@ import {
   reviewQueue,
   type RawMessage,
 } from "@/lib/bank-sms";
+import {
+  OUTSIDE,
+  SAVINGS,
+  UNALLOCATED,
+  bucketUsage,
+  bucketView,
+  categoryLabel,
+  fillPlan as makeFillPlan,
+  localDate,
+  monthBudget,
+  monthOf,
+  monthStats,
+  position,
+  sweepPlan as makeSweepPlan,
+  taka,
+  warnings as findWarnings,
+  type EntryKind,
+  type PlanLine,
+} from "@/lib/ledger";
 import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
-
-const money = (v: number) =>
-  new Intl.NumberFormat("en-BD", {
-    style: "currency",
-    currency: "BDT",
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(v);
-
-const todayISO = () => {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-};
+import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
+import { PillTabs, Toggle } from "./budget/motion";
+import { BucketDetail, BucketsScreen, Dashboard, SavingsScreen, TransactionsScreen } from "./budget/screens";
 
 const newestFirst = (a: Tx, b: Tx) =>
   b.date.localeCompare(a.date) ||
   (b.created_at ?? "").localeCompare(a.created_at ?? "");
 
+type Tab = "Dashboard" | "Buckets" | "Transactions" | "Savings" | "Settings";
+type Modal =
+  | { type: "entry"; kind: EntryKind; initial?: Tx; defaults?: { from?: string; to?: string } }
+  | { type: "delete"; entry: Tx }
+  | { type: "bucket"; id?: string }
+  | { type: "bucket-detail"; id: string }
+  | { type: "fill"; lines: PlanLine[] }
+  | { type: "sweep"; lines: PlanLine[] }
+  | { type: "bank" }
+  | { type: "bank-review" };
+
+/** Small per-device settings (theme, alerts, dismissed warnings) kept in localStorage. */
+function readLocal<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw === null ? fallback : (JSON.parse(raw) as T);
+  } catch {
+    return fallback;
+  }
+}
+function writeLocal(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* private mode or full: the setting lasts until reload */
+  }
+}
 const INITIAL_STATUS: SyncStatus = {
   state: "idle",
   pending: 0,
@@ -100,28 +127,13 @@ function statusLine(status: SyncStatus, online: boolean) {
 
 export default function Home() {
   const [passwordRecovery, setPasswordRecovery] = useState(false),
-    [tab, setTab] = useState("Home"),
-    [shown, setShown] = useState(10),
+    [tab, setTab] = useState<Tab>("Dashboard"),
     [tx, setTx] = useState<Tx[]>([]),
     [cats, setCats] = useState<Category[]>([]),
-    [goals, setGoals] = useState<Goal[]>([]),
-    [contributions, setContributions] = useState<Contribution[]>([]),
     [bankMessages, setBankMessages] = useState<BankMessage[]>([]),
     [failedItems, setFailedItems] = useState<FailedEntry[]>([]),
-    [modal, setModal] = useState<
-      | "expense"
-      | "income"
-      | "category"
-      | "goal"
-      | "contribution"
-      | "edit"
-      | "delete"
-      | "bank"
-      | "bank-review"
-      | null
-    >(null),
-    [activeExpense, setActiveExpense] = useState<Tx | null>(null),
-    [openExpenseId, setOpenExpenseId] = useState<string | null>(null),
+    [modal, setModal] = useState<Modal | null>(null),
+    [openEntryId, setOpenEntryId] = useState<string | null>(null),
     [online, setOnline] = useState(true),
     [syncStatus, setSyncStatus] = useState<SyncStatus>(INITIAL_STATUS),
     [clock, setClock] = useState(() => Date.now()),
@@ -130,10 +142,13 @@ export default function Home() {
     [updateReady, setUpdateReady] = useState(false),
     [notice, setNotice] = useState(""),
     [signedIn, setSignedIn] = useState(false),
-    [activeGoal, setActiveGoal] = useState<Goal | null>(null),
     [booting, setBooting] = useState(true),
     [authLoading, setAuthLoading] = useState(true),
-    [localTest, setLocalTest] = useState(false);
+    [localTest, setLocalTest] = useState(false),
+    [theme, setTheme] = useState<"dark" | "light">("dark"),
+    [alerts, setAlerts] = useState(false),
+    [alertHint, setAlertHint] = useState(""),
+    [dismissed, setDismissed] = useState<string[]>([]);
   const storeRef = useRef<LocalStore | null>(null),
     engineRef = useRef<SyncEngine | null>(null),
     activeUser = useRef<string | null>(null),
@@ -152,15 +167,12 @@ export default function Home() {
     const store = storeRef.current;
     if (!store) return;
     try {
-      const [savedTx, savedCats, savedGoals, savedContributions, savedBank, failed] =
-        await Promise.all([
-          store.list("transactions"),
-          store.list("categories"),
-          store.list("savings_goals"),
-          store.list("goal_contributions"),
-          store.list("bank_messages"),
-          store.failed(),
-        ]);
+      const [savedTx, savedCats, savedBank, failed] = await Promise.all([
+        store.list("transactions"),
+        store.list("categories"),
+        store.list("bank_messages"),
+        store.failed(),
+      ]);
       if (storeRef.current !== store) return;
       setTx(savedTx.sort(newestFirst));
       setCats(
@@ -169,15 +181,12 @@ export default function Home() {
           a.name.localeCompare(b.name),
         ),
       );
-      setGoals(savedGoals.sort((a, b) => a.created_at.localeCompare(b.created_at)));
-      setContributions(savedContributions);
       setBankMessages(savedBank);
       setFailedItems(failed);
     } catch {
       /* the database closes during sign-out */
     }
   }, []);
-
   const stopAccount = useCallback(() => {
     engineRef.current?.stop();
     storeRef.current?.close();
@@ -232,10 +241,9 @@ export default function Home() {
         stopAccount();
         setSignedIn(false);
         setTx([]);
-        setGoals([]);
         setCats([]);
-        setContributions([]);
         setBankMessages([]);
+        setModal(null);
         setFailedItems([]);
         setSyncStatus(INITIAL_STATUS);
         setAuthLoading(false);
@@ -421,33 +429,176 @@ export default function Home() {
     }
   }
 
-  const savedByGoal = useMemo(() => {
-    const totals = new Map<string, number>();
-    for (const item of contributions)
-      totals.set(item.goal_id, (totals.get(item.goal_id) ?? 0) + item.amount);
-    return totals;
-  }, [contributions]);
-  const spent = useMemo(
-    () => tx.filter((t) => t.kind === "expense").reduce((a, t) => a + t.amount, 0),
-    [tx],
-  );
-  const income = useMemo(
-    () => tx.filter((t) => t.kind === "income").reduce((a, t) => a + t.amount, 0),
-    [tx],
-  );
-  const maxCat = Math.max(
-    ...cats.map((c) =>
-      tx
-        .filter((t) => t.category === c.name && t.kind === "expense")
-        .reduce((s, t) => s + t.amount, 0),
-    ),
-    1,
-  );
-  const bankReview = useMemo(() => reviewQueue(bankMessages, todayISO()), [bankMessages]);
+  // Per-device preferences.
+  useEffect(() => {
+    setTheme(readLocal<"dark" | "light">("pocket-theme", "dark"));
+    setAlerts(readLocal("pocket-alerts", false));
+  }, []);
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#f4f6f8" : "#0b1018");
+  }, [theme]);
+  useEffect(() => {
+    if (signedIn && activeUser.current) setDismissed(readLocal(`pocket-dismissed:${activeUser.current}`, []));
+  }, [signedIn]);
+
+  // ---------------------------------------------------------------------------
+  // Money
+  const today = localDate(new Date(clock));
+  const month = monthOf(today);
+  const allBuckets = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
+  const activeBuckets = useMemo(() => allBuckets.filter((b) => !b.archived_at), [allBuckets]);
+  const archivedBuckets = useMemo(() => allBuckets.filter((b) => b.archived_at), [allBuckets]);
+  const pos = useMemo(() => position(tx, allBuckets), [tx, allBuckets]);
+  const stats = useMemo(() => monthStats(tx, month), [tx, month]);
+  const budget = useMemo(() => monthBudget(allBuckets), [allBuckets]);
+  const views = useMemo(() => activeBuckets.map((b) => bucketView(b, pos, stats)), [activeBuckets, pos, stats]);
+  const allWarnings = useMemo(() => findWarnings(tx, allBuckets, month), [tx, allBuckets, month]);
+  const shownWarnings = useMemo(() => allWarnings.filter((w) => !dismissed.includes(w.key)), [allWarnings, dismissed]);
+  const fill = useMemo(() => makeFillPlan(tx, allBuckets, month), [tx, allBuckets, month]);
+  const bankReview = useMemo(() => reviewQueue(bankMessages, today), [bankMessages, today]);
   const linkedEntries = useMemo(
     () => new Set(bankMessages.map((m) => m.transaction_id).filter((id): id is string => !!id)),
     [bankMessages],
   );
+
+  // A notification for each new warning, once per warning (month, bucket and level).
+  useEffect(() => {
+    const user = activeUser.current;
+    if (!alerts || !user || !shownWarnings.length || typeof Notification === "undefined" || Notification.permission !== "granted") return;
+    const key = `pocket-notified:${user}`;
+    const sent = readLocal<string[]>(key, []);
+    const fresh = shownWarnings.filter((w) => !sent.includes(w.key)).slice(0, 2);
+    if (!fresh.length) return;
+    for (const w of fresh) {
+      const options = { body: w.message, tag: w.key, icon: "/icon.svg" };
+      if (swRegistration.current) void swRegistration.current.showNotification(w.title, options).catch(() => undefined);
+      else {
+        try { new Notification(w.title, options); } catch { /* not allowed here */ }
+      }
+    }
+    writeLocal(key, [...sent.filter((k) => k.startsWith(month)), ...fresh.map((w) => w.key)]);
+  }, [alerts, shownWarnings, month]);
+
+  function dismissWarning(key: string) {
+    const next = [...dismissed.filter((k) => k.startsWith(month)), key];
+    setDismissed(next);
+    if (activeUser.current) writeLocal(`pocket-dismissed:${activeUser.current}`, next);
+  }
+
+  async function toggleAlerts(on: boolean) {
+    setAlertHint("");
+    if (on) {
+      if (typeof Notification === "undefined") {
+        setAlertHint("This browser can’t show notifications. On iPhone, add Pocket to the Home Screen first. Warnings still appear on the Dashboard.");
+        return;
+      }
+      const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
+      if (permission !== "granted") {
+        setAlertHint("Notifications are turned off for Pocket in your settings. Warnings still appear on the Dashboard.");
+        return;
+      }
+    }
+    setAlerts(on);
+    writeLocal("pocket-alerts", on);
+  }
+
+  /** Build and save one entry (new or edited). */
+  async function saveEntry(values: EntryValues, initial?: Tx) {
+    const entry: Tx = {
+      id: initial?.id ?? crypto.randomUUID(),
+      kind: values.kind,
+      title: values.title.slice(0, 200),
+      category: values.from || values.to ? categoryLabel(values.kind, values.from, values.to, allBuckets) : initial?.category ?? "Other",
+      amount: values.amount,
+      date: values.date,
+      note: values.note || null,
+      merchant: values.merchant || null,
+      from_account: values.from,
+      to_account: values.to,
+      created_at: initial?.created_at ?? new Date().toISOString(),
+    };
+    const saved = await persist((store) => store.save("transactions", entry));
+    if (saved) {
+      setModal(null);
+      showNotice(initial ? "Saved" : navigator.onLine ? "Saved" : "Saved on this device · will sync when online");
+    }
+    return saved;
+  }
+
+  /** Save several moves (filling buckets, or the month-end sweep) with progress. */
+  async function runPlan(lines: PlanLine[], kind: "allocation" | "savings_deposit", report: (f: number) => void) {
+    const date = today;
+    const now = new Date().toISOString();
+    const saved = await persist(async (store) => {
+      let i = 0;
+      for (const line of lines) {
+        const from = kind === "allocation" ? UNALLOCATED : line.bucket.id;
+        const to = kind === "allocation" ? line.bucket.id : SAVINGS;
+        await store.save("transactions", {
+          id: crypto.randomUUID(),
+          kind,
+          title: kind === "allocation" ? `Filled ${line.bucket.name}` : `${line.bucket.name} → Savings`,
+          category: categoryLabel(kind, from, to, allBuckets),
+          amount: taka(line.amount),
+          date,
+          note: null,
+          merchant: null,
+          from_account: from,
+          to_account: to,
+          created_at: now,
+        });
+        report(++i / lines.length);
+      }
+    });
+    if (saved) setTimeout(() => setModal(null), 1500);
+    return saved;
+  }
+
+  async function deleteEntry(entry: Tx) {
+    if (await persist((store) => store.remove("transactions", entry.id))) {
+      setModal(null);
+      showNotice(navigator.onLine ? "Deleted" : "Deleted · will sync when online", 3000);
+    }
+  }
+
+  async function saveBucket(values: BucketValues, id?: string) {
+    const existing = id ? cats.find((c) => c.id === id) : undefined;
+    const bucket: Category = existing
+      ? { ...existing, ...values }
+      : { id: crypto.randomUUID(), kind: "expense", archived_at: null, created_at: new Date().toISOString(), ...values };
+    const saved = await persist((store) => store.save("categories", bucket));
+    if (saved) {
+      setModal(id ? { type: "bucket-detail", id } : null);
+      showNotice(existing ? "Bucket saved" : `Created “${values.name}”`);
+    }
+    return saved;
+  }
+  async function setArchived(id: string, archived: boolean) {
+    const bucket = cats.find((c) => c.id === id);
+    if (!bucket) return;
+    if (await persist((store) => store.save("categories", { ...bucket, archived_at: archived ? new Date().toISOString() : null }))) {
+      setModal(null);
+      showNotice(archived ? `Archived “${bucket.name}”` : `Restored “${bucket.name}”`);
+    }
+  }
+  async function deleteBucket(id: string) {
+    const bucket = cats.find((c) => c.id === id);
+    if (await persist((store) => store.remove("categories", id))) {
+      setModal(null);
+      showNotice(`Deleted “${bucket?.name ?? "bucket"}”`);
+    }
+  }
+
+  const entryActions = {
+    openId: openEntryId,
+    setOpenId: setOpenEntryId,
+    onEdit: (entry: Tx) => setModal({ type: "entry", kind: entry.kind, initial: entry }),
+    onDelete: (entry: Tx) => setModal({ type: "delete", entry }),
+  };
+  const openEntry = (kind: EntryKind, defaults?: { from?: string; to?: string }) => setModal({ type: "entry", kind, defaults });
+  const openFill = () => setModal({ type: "fill", lines: fill });
+  const openSweep = () => setModal({ type: "sweep", lines: makeSweepPlan(tx, allBuckets) });
   const automation = useMemo<AutomationApi | null>(() => {
     const client = supabase;
     if (!client || localTest) return null;
@@ -472,77 +623,6 @@ export default function Home() {
   const status = localTest
     ? { tone: "offline", text: "Local test mode · not syncing" }
     : statusLine(syncStatus, online);
-
-  async function addTx(title: string, amount: number, category: string, kind: Kind, note: string) {
-    const item: Tx = {
-      id: crypto.randomUUID(),
-      title,
-      amount,
-      category,
-      kind,
-      note: note || null,
-      date: todayISO(),
-      created_at: new Date().toISOString(),
-    };
-    if (await persist((store) => store.save("transactions", item))) {
-      setModal(null);
-      showNotice(navigator.onLine ? "Saved" : "Saved on this device · will sync when online");
-    }
-  }
-  async function updateExpense(expense: Tx, title: string, amount: number, category: string, note: string) {
-    const updated: Tx = { ...expense, title, amount, category, note: note || null };
-    if (await persist((store) => store.save("transactions", updated))) {
-      setModal(null);
-      setActiveExpense(null);
-      setOpenExpenseId(null);
-      showNotice("Expense updated");
-    }
-  }
-  async function deleteExpense(expense: Tx) {
-    if (await persist((store) => store.remove("transactions", expense.id))) {
-      setModal(null);
-      setActiveExpense(null);
-      setOpenExpenseId(null);
-      showNotice(navigator.onLine ? "Expense deleted" : "Expense deleted · will sync when online", 3000);
-    }
-  }
-  async function addGoal(name: string, target: number, frequency: Goal["frequency"]) {
-    const item: Goal = {
-      id: crypto.randomUUID(),
-      name,
-      target,
-      saved: 0,
-      frequency,
-      created_at: new Date().toISOString(),
-    };
-    if (await persist((store) => store.save("savings_goals", item))) setModal(null);
-  }
-  async function addSaving(goal: Goal, amount: number) {
-    // Each contribution is its own record, so savings added on two devices add up.
-    const item: Contribution = {
-      id: crypto.randomUUID(),
-      goal_id: goal.id,
-      amount,
-      date: todayISO(),
-      created_at: new Date().toISOString(),
-    };
-    if (await persist((store) => store.save("goal_contributions", item))) setModal(null);
-  }
-  async function addCategory(name: string, iconName: string) {
-    if (cats.some((c) => c.name.toLowerCase() === name.toLowerCase())) {
-      showNotice(`“${name}” already exists`);
-      return;
-    }
-    const item: Category = {
-      id: crypto.randomUUID(),
-      name,
-      icon: iconName || "✦",
-      color: "#9a9a8e",
-      kind: "expense",
-      created_at: new Date().toISOString(),
-    };
-    if (await persist((store) => store.save("categories", item))) setModal(null);
-  }
   /** Keep new bank transactions for review. Messages already seen, codes and other texts are left out. */
   async function importBankMessages(raw: RawMessage[]): Promise<ImportResult | null> {
     const userId = activeUser.current;
@@ -584,7 +664,7 @@ export default function Home() {
     // Copies of transactions already decided take the same decision.
     for (const item of bankReview.settled)
       await decideBank([item.message], item.status, item.transaction_id);
-    setModal("bank-review");
+    setModal({ type: "bank-review" });
   }
   async function retryFailed(item: FailedEntry) {
     await storeRef.current?.retryFailed(item.key);
@@ -597,7 +677,7 @@ export default function Home() {
     void engineRef.current?.syncNow();
   }
 
-  if (authLoading || booting)
+  if (authLoading)
     return (
       <div className="boot-screen auth-loading" aria-label="Loading Pocket">
         <span className="boot-mark">p</span>
@@ -607,8 +687,10 @@ export default function Home() {
   if (passwordRecovery)
     return <PasswordRecoveryGate onDone={() => setPasswordRecovery(false)} />;
   if (!signedIn || (!supabase && !localTest)) return <AuthGate configured={!!supabase} />;
+
+  const editing = modal?.type === "entry" ? modal.initial : undefined;
   return (
-    <main className="app-shell minimal">
+    <main className="app-shell minimal pk-app">
       <section className="main">
         <header className="topbar">
           <div className="mobile-brand">
@@ -618,17 +700,12 @@ export default function Home() {
             <button
               type="button"
               className={"sync-status " + status.tone}
-              onClick={() => setTab("Sync")}
+              onClick={() => setTab("Settings")}
               aria-live="polite"
             >
               <i aria-hidden="true" />
               {status.text}
             </button>
-            {!localTest && (
-              <button className="signout" onClick={() => void supabase?.auth.signOut()}>
-                Sign out
-              </button>
-            )}
           </div>
         </header>
         {updateReady && (
@@ -636,10 +713,89 @@ export default function Home() {
             A new version of Pocket is ready · <b>Reload</b>
           </button>
         )}
-        <div className="content simple-content" key={tab}>
-          {tab === "Sync" && (
+        <div className="content simple-content pk-content" key={tab}>
+          {tab === "Dashboard" && (
+            <Dashboard
+              ready={!booting}
+              pos={pos}
+              stats={stats}
+              budget={budget}
+              views={views}
+              buckets={allBuckets}
+              recent={tx.slice(0, 6)}
+              warnings={shownWarnings}
+              fillPlan={fill}
+              banner={<BankBanner count={bankReview.queue.length} onOpen={() => void openBankReview()} />}
+              actions={entryActions}
+              onAction={(kind) => openEntry(kind)}
+              onOpenBucket={(id) => setModal({ type: "bucket-detail", id })}
+              onDismiss={dismissWarning}
+              onFill={openFill}
+              onSeeAll={() => setTab("Transactions")}
+            />
+          )}
+          {tab === "Buckets" && (
+            <BucketsScreen
+              pos={pos}
+              views={views}
+              archived={archivedBuckets}
+              buckets={allBuckets}
+              onNew={() => setModal({ type: "bucket" })}
+              onOpen={(id) => setModal({ type: "bucket-detail", id })}
+              onEdit={(id) => setModal({ type: "bucket", id })}
+              onAllocate={(id) => openEntry("allocation", id ? { to: id } : undefined)}
+              onTransferOut={(id) => openEntry("transfer", { from: id })}
+              onFill={openFill}
+              onRestore={(id) => void setArchived(id, false)}
+            />
+          )}
+          {tab === "Transactions" && (
+            <TransactionsScreen entries={tx} buckets={allBuckets} actions={entryActions} onAdd={() => openEntry("expense")} />
+          )}
+          {tab === "Savings" && (
+            <SavingsScreen
+              entries={tx}
+              pos={pos}
+              buckets={allBuckets}
+              month={month}
+              actions={entryActions}
+              onDeposit={() => openEntry("savings_deposit")}
+              onWithdraw={() => openEntry("savings_withdrawal")}
+              onSweep={openSweep}
+            />
+          )}
+          {tab === "Settings" && (
+            <div className="pk-screen pk-settings">
+              <h1>Settings</h1>
+              <section className="pk-card">
+                <h2>This device</h2>
+                <Toggle
+                  label="Light theme"
+                  hint="Switch between the dark and light look."
+                  checked={theme === "light"}
+                  onChange={(on) => {
+                    const next = on ? "light" : "dark";
+                    setTheme(next);
+                    writeLocal("pocket-theme", next);
+                  }}
+                />
+                <Toggle
+                  label="Spending alerts"
+                  hint="A notification when a bucket or your month passes 70%, 85% or 100% of its budget, once each a month. Warnings always show on Home."
+                  checked={alerts}
+                  onChange={(on) => void toggleAlerts(on)}
+                />
+                {alertHint && <p className="pk-hint" role="status">{alertHint}</p>}
+              </section>
+              <section className="pk-card">
+                <h2>Bank SMS</h2>
+                <p className="pk-hint">Bring City Bank transactions into Pocket and say what each was for.</p>
+                <button type="button" className="pk-button" onClick={() => setModal({ type: "bank" })}>
+                  {bankReview.queue.length ? `Open · ${bankReview.queue.length} to review` : "Open Bank SMS"}
+                </button>
+              </section>
             <section className="sync-screen">
-              <h1 className="simple-title">Cloud sync</h1>
+              <h2 className="simple-title">Cloud sync</h2>
               <div
                 className={
                   "sync-orbit " +
@@ -722,187 +878,79 @@ export default function Home() {
                 </p>
               </div>
             </section>
-          )}
-          {tab === "Home" && (
-            <BankBanner count={bankReview.queue.length} onOpen={() => void openBankReview()} />
-          )}
-          {tab === "Home" && (
-            <div className="simple-actions">
-              <button className="button ghost" onClick={() => setModal("income")}>
-                ＋ Add money
-              </button>
-              <button className="button dark" onClick={() => setModal("expense")}>
-                ＋ Add expense
-              </button>
+              {!localTest && (
+                <button type="button" className="pk-button ghost pk-signout" onClick={() => void supabase?.auth.signOut()}>
+                  Sign out
+                </button>
+              )}
             </div>
           )}
-          {tab === "Goals" && (
-            <>
-              <div className="goals-heading">
-                <h1 className="simple-title">Savings goals</h1>
-                <button className="button dark" onClick={() => setModal("goal")}>
-                  ＋ New goal
-                </button>
-              </div>
-              {goals.length === 0 ? (
-                <div className="panel empty-goals">
-                  No goals yet. Create one to start tracking your savings.
-                </div>
-              ) : (
-                <div className="goals-list">
-                  {goals.map((g) => {
-                    const saved = g.saved + (savedByGoal.get(g.id) ?? 0);
-                    return (
-                      <article className="panel goal-card" key={g.id}>
-                        <div className="goal-title">
-                          <div>
-                            <h2>{g.name}</h2>
-                            <p>
-                              {money(g.target)} /{" "}
-                              {{ daily: "day", monthly: "month", yearly: "year" }[g.frequency]}
-                            </p>
-                          </div>
-                          <span>{Math.min(100, Math.floor((saved / g.target) * 100))}%</span>
-                        </div>
-                        <div className="goal-progress">
-                          <i style={{ width: `${Math.min(100, (saved / g.target) * 100)}%` }} />
-                        </div>
-                        <div className="goal-foot">
-                          <span>{money(saved)} saved</span>
-                          <span>{money(Math.max(0, g.target - saved))} to go</span>
-                        </div>
-                        <button
-                          className="load-more"
-                          onClick={() => {
-                            setActiveGoal(g);
-                            setModal("contribution");
-                          }}
-                        >
-                          ＋ Add savings
-                        </button>
-                      </article>
-                    );
-                  })}
-                </div>
-              )}
-            </>
-          )}
-          {tab === "Reports" && (
-            <>
-              <h1 className="simple-title">Reports</h1>
-              <div className="panel report-card">
-                <h2>Spending by category</h2>
-                {cats.map((c) => {
-                  const value = tx
-                    .filter((t) => t.kind === "expense" && t.category === c.name)
-                    .reduce((a, t) => a + t.amount, 0);
-                  return (
-                    <div className="bar-row" key={c.id}>
-                      <div className="bar-label">
-                        {c.name}
-                        <b>{money(value)}</b>
-                      </div>
-                      <div className="bar-track">
-                        <i
-                          style={{
-                            width: `${Math.max(2, (value / maxCat) * 100)}%`,
-                            background: c.color,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                <h2 className="report-week">Spending trend</h2>
-                <div className="chart-bars report-chart">
-                  {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-                    <div className="chart-col" key={i}>
-                      <div
-                        className="chart-bar"
-                        style={{ height: [35, 58, 42, 79, 50, 24, 16][i] + "%" }}
-                      />
-                      <small>{d}</small>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </>
-          )}
-          {tab === "Home" && (
-            <>
-              <article className="balance-card simple-balance">
-                <div className="card-top">
-                  <span>BALANCE</span>
-                  <span>BDT</span>
-                </div>
-                <div className="balance-amount">{money(income - spent)}</div>
-              </article>
-              <section className="simple-history">
-                <div className="history-heading">
-                  <h2>Recent expenses</h2>
-                  <div className="history-tools">
-                    <span className="swipe-hint">Swipe left for actions</span>
-                    <button className="more" onClick={() => setModal("bank")}>
-                      Bank SMS
-                    </button>
-                    <button className="more" onClick={() => setModal("category")}>
-                      Categories
-                    </button>
-                  </div>
-                </div>
-                <div className="transactions">
-                  {tx
-                    .filter((t) => t.kind === "expense")
-                    .slice(0, shown)
-                    .map((t) => (
-                      <SwipeExpenseRow
-                        key={t.id}
-                        tx={t}
-                        cats={cats}
-                        open={openExpenseId === t.id}
-                        onSwipe={(open) => setOpenExpenseId(open ? t.id : null)}
-                        onEdit={() => {
-                          setActiveExpense(t);
-                          setOpenExpenseId(null);
-                          setModal("edit");
-                        }}
-                        onDelete={() => {
-                          setActiveExpense(t);
-                          setOpenExpenseId(null);
-                          setModal("delete");
-                        }}
-                      />
-                    ))}
-                </div>
-                {tx.filter((t) => t.kind === "expense").length > shown && (
-                  <button className="load-more" onClick={() => setShown(shown + 10)}>
-                    Load more
-                  </button>
-                )}
-              </section>
-            </>
-          )}
         </div>
-        <nav className="mobile-nav">
-          {["Home", "Goals", "Reports", "Sync"].map((x, i) => (
-            <button key={x} onClick={() => setTab(x)} className={tab === x ? "selected" : ""}>
-              <span>{["⌂", "◎", "▥", "↻"][i]}</span>
-              {x}
-              {x === "Sync" && syncStatus.failed > 0 && (
-                <em className="nav-badge" aria-label={`${syncStatus.failed} need attention`}>
-                  {syncStatus.failed}
-                </em>
-              )}
-            </button>
-          ))}
-        </nav>
+        <PillTabs<Tab>
+          label="Sections"
+          render="nav"
+          className="pk-nav"
+          value={tab}
+          onChange={(t) => { setTab(t); setOpenEntryId(null); }}
+          items={[
+            { value: "Dashboard", label: "Home", icon: "⌂" },
+            { value: "Buckets", label: "Buckets", icon: "◫" },
+            { value: "Transactions", label: "History", icon: "≡" },
+            { value: "Savings", label: "Savings", icon: "♡" },
+            { value: "Settings", label: "Settings", icon: "⚙", badge: syncStatus.failed },
+          ]}
+        />
         {modal && (
           <div className="modal-backdrop" onClick={() => setModal(null)}>
-            <div className="modal" onClick={(e) => e.stopPropagation()}>
-              <button className="modal-close" onClick={() => setModal(null)}>
+            <div className="modal pk-modal" onClick={(e) => e.stopPropagation()}>
+              <button className="modal-close" aria-label="Close" onClick={() => setModal(null)}>
                 ×
               </button>
-              {modal === "bank" ? (
+              {modal.type === "entry" ? (
+                <MoneyForm
+                  key={(editing?.id ?? "new") + modal.kind}
+                  kind={modal.kind}
+                  initial={editing}
+                  defaults={modal.defaults}
+                  buckets={allBuckets.filter((b) => !b.archived_at || b.id === editing?.from_account || b.id === editing?.to_account)}
+                  pos={editing ? position(tx.filter((t) => t.id !== editing.id), allBuckets) : pos}
+                  onSave={(values) => saveEntry(values, editing)}
+                />
+              ) : modal.type === "delete" ? (
+                <DeleteEntry entry={modal.entry} onConfirm={() => void deleteEntry(modal.entry)} onCancel={() => setModal(null)} />
+              ) : modal.type === "bucket" ? (
+                <BucketForm
+                  initial={modal.id ? cats.find((c) => c.id === modal.id) : undefined}
+                  usage={modal.id ? bucketUsage(modal.id, tx, pos) : undefined}
+                  existingNames={allBuckets.map((b) => b.name)}
+                  onSave={(values) => saveBucket(values, modal.id)}
+                  onArchive={() => modal.id && void setArchived(modal.id, true)}
+                  onRestore={() => modal.id && void setArchived(modal.id, false)}
+                  onDelete={() => modal.id && void deleteBucket(modal.id)}
+                />
+              ) : modal.type === "bucket-detail" ? (
+                (() => {
+                  const bucket = allBuckets.find((b) => b.id === modal.id);
+                  if (!bucket) return <p className="pk-empty">This bucket no longer exists.</p>;
+                  return (
+                    <BucketDetail
+                      view={bucketView(bucket, pos, stats)}
+                      bucket={bucket}
+                      entries={tx.filter((t) => t.from_account === bucket.id || t.to_account === bucket.id)}
+                      buckets={allBuckets}
+                      actions={entryActions}
+                      onExpense={() => openEntry("expense", { from: bucket.id })}
+                      onAllocate={() => openEntry("allocation", { to: bucket.id })}
+                      onTransferOut={() => openEntry("transfer", { from: bucket.id })}
+                      onEdit={() => setModal({ type: "bucket", id: bucket.id })}
+                    />
+                  );
+                })()
+              ) : modal.type === "fill" ? (
+                <FillForm lines={modal.lines} unallocated={pos.unallocated} onRun={(lines, report) => runPlan(lines, "allocation", report)} />
+              ) : modal.type === "sweep" ? (
+                <SweepForm lines={modal.lines} onRun={(lines, report) => runPlan(lines, "savings_deposit", report)} />
+              ) : modal.type === "bank" ? (
                 <BankHub
                   pending={bankReview.queue.length}
                   onReview={() => void openBankReview()}
@@ -914,23 +962,29 @@ export default function Home() {
                   onImport={importBankMessages}
                   automation={automation}
                 />
-              ) : modal === "bank-review" ? (
+              ) : (
                 bankReview.queue[0] ? (
                   <BankReview
                     key={bankReview.queue[0].key}
                     item={bankReview.queue[0]}
                     remaining={bankReview.queue.length}
-                    cats={cats}
+                    buckets={activeBuckets}
+                    pos={pos}
                     existing={findExistingEntry(tx, bankReview.queue[0], linkedEntries)}
                     onAdd={(values) => {
+                      const from = values.kind === "expense" ? values.bucket : OUTSIDE;
+                      const to = values.kind === "expense" ? OUTSIDE : UNALLOCATED;
                       const entry: Tx = {
                         id: crypto.randomUUID(),
                         kind: values.kind,
                         title: values.title,
-                        category: values.category,
+                        category: categoryLabel(values.kind, from, to, allBuckets),
                         amount: values.amount,
                         date: values.date,
                         note: values.note || null,
+                        merchant: null,
+                        from_account: from,
+                        to_account: to,
                         created_at: new Date().toISOString(),
                       };
                       void decideBank(bankReview.queue[0].messages, "added", entry.id, entry).then(
@@ -948,38 +1002,11 @@ export default function Home() {
                   <div className="bank-done">
                     <h2>All caught up</h2>
                     <p className="form-sub">Every bank transaction has been reviewed.</p>
-                    <button className="button dark submit" onClick={() => setModal(null)}>
-                      Done <span>↗</span>
+                    <button className="pk-submit" onClick={() => setModal(null)}>
+                      Done
                     </button>
                   </div>
                 )
-              ) : modal === "edit" ? (
-                activeExpense ? (
-                  <TransactionForm
-                    kind="expense"
-                    cats={cats}
-                    initial={activeExpense}
-                    onSave={(title, amount, category, _kind, note) =>
-                      void updateExpense(activeExpense, title, amount, category, note)
-                    }
-                  />
-                ) : null
-              ) : modal === "delete" ? (
-                activeExpense ? (
-                  <DeleteExpenseForm
-                    expense={activeExpense}
-                    onCancel={() => setModal(null)}
-                    onConfirm={() => void deleteExpense(activeExpense)}
-                  />
-                ) : null
-              ) : modal === "goal" ? (
-                <GoalForm onSave={addGoal} />
-              ) : modal === "contribution" ? (
-                activeGoal ? <ContributionForm goal={activeGoal} onSave={addSaving} /> : null
-              ) : modal === "category" ? (
-                <CategoryForm onSave={addCategory} />
-              ) : (
-                <TransactionForm kind={modal} cats={cats} onSave={addTx} />
               )}
             </div>
           </div>
@@ -987,427 +1014,6 @@ export default function Home() {
         {notice && <div className="toast">✓ &nbsp; {notice}</div>}
       </section>
     </main>
-  );
-}
-
-function SwipeExpenseRow({
-  tx,
-  cats,
-  open,
-  onSwipe,
-  onEdit,
-  onDelete,
-}: {
-  tx: Tx;
-  cats: Category[];
-  open: boolean;
-  onSwipe: (open: boolean) => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  const pointerStart = useRef<{
-    x: number;
-    y: number;
-    offset: number;
-    horizontal: boolean;
-  } | null>(null);
-  const touchStart = useRef<{ x: number; y: number } | null>(null);
-  const [dragOffset, setDragOffset] = useState<number | null>(null),
-    [dragging, setDragging] = useState(false);
-  const category = cats.find((item) => item.name === tx.category);
-  function finishSwipe(
-    start: { x: number; y: number } | null,
-    x: number,
-    y: number,
-  ) {
-    if (!start) return;
-    const deltaX = x - start.x,
-      deltaY = y - start.y;
-    if (Math.abs(deltaX) < 36 || Math.abs(deltaX) < Math.abs(deltaY) * 1.2)
-      return;
-    onSwipe(deltaX < 0);
-  }
-  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "ArrowLeft") {
-      event.preventDefault();
-      onSwipe(true);
-    }
-    if (event.key === "ArrowRight" || event.key === "Escape") {
-      event.preventDefault();
-      onSwipe(false);
-    }
-  }
-  return (
-    <div className="expense-swipe-row">
-      <div className="expense-actions" aria-hidden={!open}>
-        <button
-          type="button"
-          className="expense-action edit"
-          disabled={!open}
-          tabIndex={open ? 0 : -1}
-          onClick={onEdit}
-        >
-          Edit
-        </button>
-        <button
-          type="button"
-          className="expense-action delete"
-          disabled={!open}
-          tabIndex={open ? 0 : -1}
-          onClick={onDelete}
-        >
-          Delete
-        </button>
-      </div>
-      <div
-        className={
-          "transaction expense-swipe-surface" +
-          (open ? " is-open" : "") +
-          (dragging ? " is-dragging" : "")
-        }
-        style={
-          dragOffset === null
-            ? undefined
-            : { transform: `translate3d(${dragOffset}px,0,0)` }
-        }
-        role="group"
-        tabIndex={0}
-        aria-label={
-          tx.title +
-          ", " +
-          money(tx.amount) +
-          ", expense. Swipe left or press the left arrow for actions."
-        }
-        onPointerDown={(event) => {
-          if (event.isPrimary && event.button === 0) {
-            pointerStart.current = {
-              x: event.clientX,
-              y: event.clientY,
-              offset: open ? -144 : 0,
-              horizontal: false,
-            };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }
-        }}
-        onPointerMove={(event) => {
-          const start = pointerStart.current;
-          if (!start) return;
-          const deltaX = event.clientX - start.x,
-            deltaY = event.clientY - start.y;
-          if (!start.horizontal) {
-            if (Math.abs(deltaX) < 6 || Math.abs(deltaX) < Math.abs(deltaY))
-              return;
-            start.horizontal = true;
-            setDragging(true);
-          }
-          setDragOffset(Math.max(-144, Math.min(0, start.offset + deltaX)));
-        }}
-        onPointerUp={(event) => {
-          const start = pointerStart.current;
-          pointerStart.current = null;
-          if (!start) return;
-          if (start.horizontal) {
-            setDragging(false);
-            setDragOffset(null);
-            onSwipe(start.offset + event.clientX - start.x < -72);
-          } else finishSwipe(start, event.clientX, event.clientY);
-        }}
-        onPointerCancel={() => {
-          pointerStart.current = null;
-          setDragging(false);
-          setDragOffset(null);
-        }}
-        onTouchStart={(event) => {
-          if ("PointerEvent" in window) return;
-          const touch = event.touches[0];
-          touchStart.current = touch
-            ? { x: touch.clientX, y: touch.clientY }
-            : null;
-        }}
-        onTouchEnd={(event) => {
-          const start = touchStart.current,
-            touch = event.changedTouches[0];
-          touchStart.current = null;
-          if (touch) finishSwipe(start, touch.clientX, touch.clientY);
-        }}
-        onTouchCancel={() => {
-          touchStart.current = null;
-        }}
-        onKeyDown={onKeyDown}
-      >
-        <span
-          className="tx-icon"
-          style={{
-            background: (category?.color || "#aaa") + "22",
-            color: category?.color || "#aaa",
-          }}
-        >
-          {category?.icon || "•"}
-        </span>
-        <span className="tx-main">
-          <b>{tx.title}</b>
-          <small>
-            {tx.category} · {tx.date}
-          </small>
-        </span>
-        <span className="tx-amount">−{money(tx.amount)}</span>
-      </div>
-    </div>
-  );
-}
-
-function TransactionForm({
-  kind,
-  cats,
-  onSave,
-  initial,
-}: {
-  kind: Kind;
-  cats: Category[];
-  onSave: (t: string, a: number, c: string, k: Kind, n: string) => void;
-  initial?: Tx;
-}) {
-  const [title, setTitle] = useState(initial?.title ?? "");
-  const [amount, setAmount] = useState(initial ? String(initial.amount) : "");
-  const [category, setCategory] = useState(
-    initial?.category ??
-      (kind === "income" ? "Income" : cats[0]?.name || "Other"),
-  );
-  const [note, setNote] = useState(initial?.note ?? "");
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (title.trim() && Number(amount) > 0)
-          onSave(title.trim(), Number(amount), category, kind, note.trim());
-      }}
-    >
-      <h2>
-        {initial
-          ? "Edit expense"
-          : kind === "expense"
-            ? "Add an expense"
-            : "Add money"}
-      </h2>
-      <label>
-        What was it for?
-        <input
-          required
-          autoFocus
-          placeholder={
-            kind === "expense"
-              ? "e.g. Lunch at the market"
-              : "e.g. Monthly salary"
-          }
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-      <label>
-        Amount <span className="currency-hint">BDT ৳</span>
-        <input
-          required
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0.01"
-          placeholder="0"
-          value={amount}
-          onChange={(event) => setAmount(event.target.value)}
-        />
-      </label>
-      <label>
-        Category
-        <select
-          value={category}
-          onChange={(event) => setCategory(event.target.value)}
-        >
-          {kind === "income" ? (
-            <option>Income</option>
-          ) : (
-            cats.map((item) => <option key={item.id}>{item.name}</option>)
-          )}
-        </select>
-      </label>
-      <label>
-        Note <span className="optional">Optional</span>
-        <input
-          placeholder="Anything you’d like to remember"
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-        />
-      </label>
-      <button className="button dark submit">
-        {initial
-          ? "Save changes"
-          : kind === "expense"
-            ? "Save expense"
-            : "Save money"}{" "}
-        <span>↗</span>
-      </button>
-      <div className="local-note">
-        ⌁ &nbsp; Saved on this device, even offline
-      </div>
-    </form>
-  );
-}
-
-function DeleteExpenseForm({
-  expense,
-  onCancel,
-  onConfirm,
-}: {
-  expense: Tx;
-  onCancel: () => void;
-  onConfirm: () => void;
-}) {
-  return (
-    <div
-      role="alertdialog"
-      aria-modal="true"
-      aria-labelledby="delete-expense-title"
-      aria-describedby="delete-expense-copy"
-    >
-      <h2 id="delete-expense-title">Delete this expense?</h2>
-      <p className="form-sub" id="delete-expense-copy">
-        “{expense.title}” · {money(expense.amount)}
-      </p>
-      <div className="delete-expense-actions">
-        <button type="button" className="button ghost" onClick={onCancel}>
-          Cancel
-        </button>
-        <button type="button" className="button danger" onClick={onConfirm}>
-          Delete expense
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function CategoryForm({ onSave }: { onSave: (n: string, i: string) => void }) {
-  const [name, setName] = useState(""),
-    [icon, setIcon] = useState("✦");
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim()) onSave(name.trim(), icon);
-      }}
-    >
-      <div className="eyebrow">MAKE IT YOURS</div>
-      <h2>New category</h2>
-      <p className="form-sub">Give a part of your life a little space.</p>
-      <label>
-        Category name
-        <input
-          autoFocus
-          required
-          placeholder="e.g. Weekend trips"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label>
-        Choose a symbol
-        <select value={icon} onChange={(e) => setIcon(e.target.value)}>
-          {["✦", "◒", "↗", "⌁", "◇", "✳", "♡", "☕", "⌂"].map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-        </select>
-      </label>
-      <button className="button dark submit">
-        Create category <span>↗</span>
-      </button>
-    </form>
-  );
-}
-
-function GoalForm({
-  onSave,
-}: {
-  onSave: (name: string, target: number, frequency: Goal["frequency"]) => void;
-}) {
-  const [name, setName] = useState(""),
-    [target, setTarget] = useState(""),
-    [frequency, setFrequency] = useState<Goal["frequency"]>("monthly");
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (name.trim() && +target > 0) onSave(name.trim(), +target, frequency);
-      }}
-    >
-      <h2>New savings goal</h2>
-      <label>
-        What are you saving for?
-        <input
-          autoFocus
-          required
-          placeholder="e.g. A new bike"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <label>
-        Saving target
-        <input
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0.01"
-          required
-          placeholder="5000"
-          value={target}
-          onChange={(e) => setTarget(e.target.value)}
-        />
-      </label>
-      <label>
-        How often?
-        <select
-          value={frequency}
-          onChange={(e) => setFrequency(e.target.value as Goal["frequency"])}
-        >
-          <option value="daily">Daily</option>
-          <option value="monthly">Monthly</option>
-          <option value="yearly">Yearly</option>
-        </select>
-      </label>
-      <button className="button dark submit">Create goal</button>
-    </form>
-  );
-}
-function ContributionForm({
-  goal,
-  onSave,
-}: {
-  goal: Goal;
-  onSave: (goal: Goal, amount: number) => void;
-}) {
-  const [amount, setAmount] = useState("");
-  return (
-    <form
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (+amount > 0) onSave(goal, +amount);
-      }}
-    >
-      <h2>Add to {goal.name}</h2>
-      <label>
-        Amount saved
-        <input
-          autoFocus
-          required
-          type="number"
-          inputMode="decimal"
-          step="0.01"
-          min="0.01"
-          placeholder="0"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-      </label>
-      <button className="button dark submit">Add savings</button>
-    </form>
   );
 }
 

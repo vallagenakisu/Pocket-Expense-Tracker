@@ -171,6 +171,7 @@ export function placeName(place: string | null | undefined, buckets: { id: strin
   if (place === UNALLOCATED) return 'Unallocated';
   if (place === SAVINGS) return 'Savings';
   if (place === OUTSIDE) return 'Outside';
+  if (!place) return 'a bucket';
   return buckets.find((b) => b.id === place)?.name ?? 'A deleted bucket';
 }
 

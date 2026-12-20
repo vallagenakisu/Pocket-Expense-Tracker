@@ -23,6 +23,16 @@ To try the interface without an account, add `NEXT_PUBLIC_LOCAL_TEST=1` to `.env
 
 > **Production:** the version currently on Vercel writes to the tables directly, and the migration removes that permission. Run the migration on the production project at the same time as you deploy this version.
 
+## Buckets and savings
+
+Every taka has a job. Money you add goes into **Unallocated**; you then fill **buckets** (Food, Transport, …) from it, spend from a bucket, move money between buckets, and keep a separate **Savings** pool.
+
+- **Balances are never stored.** Each entry moves money from one place to another (`from_account` → `to_account`: `outside`, `unallocated`, `savings` or a bucket id), and a balance is what came in minus what went out ([`lib/ledger.ts`](lib/ledger.ts)). So *Total = Unallocated + buckets + Savings* always holds, editing or deleting an entry corrects every balance it touched, and entries added on two devices add up. Sums use whole poisha.
+- **Entries from before buckets** have no from/to. They stay in the history, marked "before buckets", but count toward no balance (a fresh start).
+- **Months:** spending counters and warnings restart each calendar month; balances carry over. At the start of a month, **Fill your buckets** moves each bucket's monthly budget from Unallocated (less what it already received that month); nothing moves until you confirm. At the end, **Move leftovers to savings** lets you choose what to save. The month summary shows income, spending by bucket, money left and savings.
+- **Warnings** at 70%, 85% (or the bucket's own threshold) and 100% of a bucket's or the month's budget, plus running low and below zero. Each shows once per month and level until dismissed. **Spending alerts** in Settings also sends a notification, which on iPhone needs Pocket on the Home Screen; there is no push server, so notifications appear when Pocket is opened.
+- **Safety:** spending more than a bucket holds needs a second tap; deleting an entry or bucket and taking money out of savings need press-and-hold. A bucket with history is archived instead of deleted, and only once it is empty.
+
 ## How sync works
 
 - **Saved here first.** Every add, edit and delete is written to IndexedDB and queued as a field-level change, with a hybrid-logical-clock reading for each field.
@@ -30,7 +40,6 @@ To try the interface without an account, add `NEXT_PUBLIC_LOCAL_TEST=1` to `.env
 - **Merges without asking.** `sync_push()` applies a field only if its clock is newer than the cloud's, so edits to different fields on different devices both survive and the latest edit wins per field. Deletes always win.
 - **Downloads only what changed.** `sync_pull()` returns rows changed after the device's cursor, in pages of 500, so there is no 1,000-row limit.
 - **Never blocked by one bad change.** The cloud refuses an invalid change on its own (for example an amount over 12 digits). That change is shown in the Sync tab with **Try again** or **Discard**, and everything else keeps syncing.
-- **Savings add up.** Each "Add savings" is its own record, so contributions made on two devices are both counted.
 - **Default categories** use the same ids on every device, so they never duplicate; categories created with the same name on two devices are merged.
 - **Upgrading devices.** Data saved by earlier versions (both the original and the conflict-safe format) is converted automatically. Unsent entries are uploaded, and nothing is lost.
 
@@ -38,7 +47,7 @@ iPhone does not let web apps sync in the background while closed, so changes go 
 
 ### Tests
 
-`npm run test:sync` runs the real migration in an in-memory Postgres (PGlite) and simulates several devices with separate offline databases: offline edits, concurrent edits, deletes, savings contributions, duplicate categories, refused changes, network failures, 1,200+ entries, and upgrades from older versions. It also checks the bank SMS reader, the import key and inbox functions, and bank messages syncing between devices.
+`npm run test:sync` runs the real migration in an in-memory Postgres (PGlite) and simulates several devices with separate offline databases: offline edits, concurrent edits, deletes, savings contributions, duplicate categories, refused changes, network failures, 1,200+ entries, and upgrades from older versions. It also checks the bank SMS reader, the import key and inbox functions, and bank messages syncing between devices. `tests/ledger` checks the accounting rules, including the seven acceptance scenarios of the product spec, and `tests/sync/buckets.test.mts` checks the buckets migration (allowed money moves, new fields, two devices, upgrading).
 
 ## Bank SMS import
 

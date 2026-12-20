@@ -3,10 +3,8 @@
 // one-at-a-time review that asks "what was this for?".
 import { useEffect, useState } from "react";
 import { splitMessages, type RawMessage, type ReviewItem } from "@/lib/bank-sms";
-import type { BankMessage, Category, Kind, Tx } from "@/lib/local-store";
-
-const money = (v: number) =>
-  new Intl.NumberFormat("en-BD", { style: "currency", currency: "BDT", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(v);
+import type { BankMessage, Category, Tx } from "@/lib/local-store";
+import { balanceOf, formatPoisha, formatTaka as money, type Position } from "@/lib/ledger";
 const prettyDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -307,7 +305,8 @@ function AutomationPanel({ api }: { api: AutomationApi | null }) {
 export function BankReview({
   item,
   remaining,
-  cats,
+  buckets,
+  pos,
   existing,
   onAdd,
   onSkip,
@@ -315,33 +314,32 @@ export function BankReview({
 }: {
   item: ReviewItem<BankMessage>;
   remaining: number;
-  cats: Category[];
+  /** Active buckets an expense can be paid from. */
+  buckets: Category[];
+  pos: Position;
   /** An entry already in Pocket that looks like this transaction. */
   existing: Tx | null;
-  onAdd: (values: { title: string; amount: number; category: string; kind: Kind; date: string; note: string }) => void;
+  onAdd: (values: { title: string; amount: number; bucket: string | null; kind: "expense" | "income"; date: string; note: string }) => void;
   onSkip: () => void;
   onLink: (entry: Tx) => void;
 }) {
   const parsed = item.parsed;
   const fee = parsed && parsed.direction === "withdrawal" ? parsed.fee : 0;
-  const [kind, setKind] = useState<Kind>(parsed?.direction === "deposit" ? "income" : "expense");
+  const [kind, setKind] = useState<"expense" | "income">(parsed?.direction === "deposit" ? "income" : "expense");
   const [includeFee, setIncludeFee] = useState(fee > 0);
   const [amount, setAmount] = useState(parsed ? String(parsed.amount + fee) : "");
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(item.date);
   const [note, setNote] = useState("");
-  const expenseCats = cats.filter((c) => c.kind !== "income");
-  const [category, setCategory] = useState(
-    expenseCats.find((c) => c.name === "Other")?.name ?? expenseCats[0]?.name ?? "Other",
-  );
+  const [bucket, setBucket] = useState(buckets.find((b) => b.name === "Other")?.id ?? buckets[0]?.id ?? "");
   const body = item.messages[0].body;
   return (
     <form
       className="bank-review"
       onSubmit={(event) => {
         event.preventDefault();
-        if (title.trim() && Number(amount) > 0)
-          onAdd({ title: title.trim(), amount: Number(amount), category: kind === "income" ? "Income" : category, kind, date, note: note.trim() });
+        if (title.trim() && Number(amount) > 0 && (kind === "income" || bucket))
+          onAdd({ title: title.trim(), amount: Number(amount), bucket: kind === "income" ? null : bucket, kind, date, note: note.trim() });
       }}
     >
       <span className="bank-count">
@@ -412,15 +410,23 @@ export function BankReview({
       <div className="bank-row">
         <label>
           Type
-          <select value={kind} onChange={(event) => setKind(event.target.value as Kind)}>
+          <select value={kind} onChange={(event) => setKind(event.target.value as "expense" | "income")}>
             <option value="expense">Expense</option>
             <option value="income">Money in</option>
           </select>
         </label>
         <label>
-          Category
-          <select value={kind === "income" ? "Income" : category} disabled={kind === "income"} onChange={(event) => setCategory(event.target.value)}>
-            {kind === "income" ? <option>Income</option> : expenseCats.map((c) => <option key={c.id}>{c.name}</option>)}
+          {kind === "income" ? "Goes into" : "Paid from"}
+          <select required value={kind === "income" ? "unallocated" : bucket} disabled={kind === "income"} onChange={(event) => setBucket(event.target.value)}>
+            {kind === "income" ? (
+              <option value="unallocated">Unallocated</option>
+            ) : (
+              buckets.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name} · {formatPoisha(balanceOf(pos, b.id))}
+                </option>
+              ))
+            )}
           </select>
         </label>
       </div>
