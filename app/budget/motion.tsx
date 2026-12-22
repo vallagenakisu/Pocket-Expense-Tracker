@@ -135,7 +135,8 @@ export function PillTabs<T extends string>({ items, value, onChange, label, clas
         box.scrollLeft = el.offsetLeft + el.offsetWidth - box.clientWidth + 8;
     }
     const left = el.offsetLeft;
-    const right = box.scrollWidth - (el.offsetLeft + el.offsetWidth);
+    // An absolute child's `right` counts from the visible width, even in a row that scrolls.
+    const right = box.clientWidth - (el.offsetLeft + el.offsetWidth);
     const before = prev.current;
     prev.current = { left, right };
     if (!before) return setPill({ left, right, opacity: 1, transition: "none" });
