@@ -38,6 +38,7 @@ import { tone } from "./budget/shared";
 import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
 import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
 import { PillTabs, Toggle } from "./budget/motion";
+import { Sheet } from "./budget/sheet";
 import { BucketDetail, BucketsScreen, Dashboard, SavingsScreen, TransactionsScreen } from "./budget/screens";
 
 const newestFirst = (a: Tx, b: Tx) =>
@@ -883,13 +884,11 @@ export default function Home() {
             { value: "Settings", label: "Settings", icon: "settings", badge: syncStatus.failed },
           ]}
         />
-        {modal && (
-          <div className="modal-backdrop" onClick={() => setModal(null)}>
-            <div className="modal pk-modal" onClick={(e) => e.stopPropagation()}>
+        <Sheet open={!!modal} onClose={() => setModal(null)}>
               <button className="modal-close" aria-label="Close" onClick={() => setModal(null)}>
                 <Icon name="close" />
               </button>
-              {modal.type === "entry" ? (
+              {modal && (modal.type === "entry" ? (
                 <MoneyForm
                   key={(editing?.id ?? "new") + modal.kind}
                   kind={modal.kind}
@@ -990,10 +989,8 @@ export default function Home() {
                     </button>
                   </div>
                 )
-              )}
-            </div>
-          </div>
-        )}
+              ))}
+        </Sheet>
         {notice && <div className="toast"><Icon name="check" /> {notice}</div>}
       </section>
     </main>
