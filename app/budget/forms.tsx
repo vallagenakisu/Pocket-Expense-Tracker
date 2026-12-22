@@ -8,6 +8,7 @@ import {
   type EntryKind, type LedgerEntry, type PlanLine, type Position,
 } from "@/lib/ledger";
 import { HoldButton, PillTabs, ProgressButton } from "./motion";
+import { BucketGlyph, Icon, iconKey } from "./icons";
 import { BUCKET_COLORS, BUCKET_ICONS, KIND_LABEL, money, moneyP, prettyDate, signOf } from "./shared";
 
 export type EntryValues = {
@@ -79,7 +80,7 @@ function PlacePicker({ label, value, onChange, places, pos, exclude }: {
               style={{ "--bucket": p.color } as CSSProperties}
               onClick={() => onChange(p.id)}
             >
-              <span aria-hidden="true">{p.icon}</span>
+              <span aria-hidden="true"><BucketGlyph icon={p.icon} /></span>
               <b>{p.name}</b>
               <small className={balance < 0 ? "negative" : ""}>{moneyP(balance)}</small>
             </button>
@@ -115,7 +116,7 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
   const [saving, setSaving] = useState(false);
 
   const bucketPlaces = buckets.map((b) => ({ id: b.id, name: b.name, icon: b.icon, color: b.color }));
-  const unallocated = { id: UNALLOCATED, name: "Unallocated", icon: "◌", color: "#8fc8ff" };
+  const unallocated = { id: UNALLOCATED, name: "Unallocated", icon: "unallocated", color: "#8fc8ff" };
   const fromPlaces = kind === "savings_deposit" ? [unallocated, ...bucketPlaces] : bucketPlaces;
   const toPlaces = kind === "savings_withdrawal" ? [unallocated, ...bucketPlaces] : bucketPlaces;
   const realFrom = route.from ?? from;
@@ -274,7 +275,8 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
   onDelete?: () => void;
 }) {
   const [name, setName] = useState(initial?.name ?? "");
-  const [icon, setIcon] = useState(initial?.icon ?? BUCKET_ICONS[0]);
+  // An old symbol icon becomes its key, so saving the bucket upgrades it.
+  const [icon, setIcon] = useState<string>(iconKey(initial?.icon) ?? initial?.icon ?? BUCKET_ICONS[0]);
   const [color, setColor] = useState(initial?.color ?? BUCKET_COLORS[5]);
   const [budget, setBudget] = useState(initial?.monthly_budget ? String(initial.monthly_budget) : "");
   const [threshold, setThreshold] = useState(initial?.warning_threshold ? String(initial.warning_threshold) : "");
@@ -302,7 +304,7 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
       <fieldset className="pk-swatches">
         <legend>Icon</legend>
         {BUCKET_ICONS.map((x) => (
-          <button key={x} type="button" aria-pressed={icon === x} aria-label={`Icon ${x}`} className={icon === x ? "selected" : ""} onClick={() => setIcon(x)}>{x}</button>
+          <button key={x} type="button" aria-pressed={icon === x} aria-label={`Icon: ${x}`} className={icon === x ? "selected" : ""} onClick={() => setIcon(x)}><Icon name={x} weight={icon === x ? "fill" : "duotone"} /></button>
         ))}
       </fieldset>
       <fieldset className="pk-swatches colors">

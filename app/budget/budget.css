@@ -289,7 +289,7 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-search{position:relative;width:42px;height:42px;border-radius:21px;background:var(--pk-surface-2);border:1px solid var(--pk-border);transition:width .42s var(--pk-ease),border-color .2s;overflow:hidden}
 .pk-search.open{width:min(56vw,260px);border-color:var(--pk-accent)}
 .pk-search-icon{position:absolute;top:0;left:0;width:40px;height:40px;border:0;background:transparent;display:grid;place-items:center;color:var(--pk-text-2);z-index:1;transition:transform .42s var(--pk-ease)}
-.pk-search-icon svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.pk-search-icon svg{width:19px;height:19px}
 .pk-search.open .pk-search-icon{transform:translateX(-2px) rotate(-90deg) scale(.9)}
 .pk-search input{position:absolute;inset:0;width:100%;height:100%;border:0;background:transparent;color:var(--pk-text);padding:0 34px 0 40px;font-size:14px;outline:none;opacity:0;clip-path:circle(0 at 20px 50%);transition:opacity .2s,clip-path .5s var(--pk-ease)}
 .pk-search.open input{opacity:1;clip-path:circle(150% at 20px 50%)}
@@ -499,3 +499,34 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
   .pk-orb-burst{display:none}
   .pk-orb-button{transition:background .3s,color .3s}
 }
+
+/* ----- Icons (Phosphor, app/budget/icons.tsx) ----- */
+.pk-icon{display:inline-block;flex:none;vertical-align:-.14em}
+.pk-icon-text{line-height:1}
+.pk-entry-icon .pk-icon{width:20px;height:20px}
+.pk-bucket-icon .pk-icon{width:18px;height:18px}
+.pk-places button span{display:grid;place-items:center}
+.pk-places button span .pk-icon{width:19px;height:19px}
+.pk-archived li>span:first-child{display:grid;place-items:center;color:var(--pk-text-2)}
+.pk-pill-icon .pk-icon{display:block;width:22px;height:22px}
+.pk-pills-tabs .pk-pill-icon .pk-icon{width:17px;height:17px}
+.pk-swatches button{display:grid;place-items:center;padding:0;color:var(--pk-text-2);transition:transform .2s var(--pk-ease),color .2s,box-shadow .2s}
+.pk-swatches button .pk-icon{width:20px;height:20px}
+.pk-swatches button.selected{color:var(--pk-accent);transform:scale(1.06)}
+.pk-swatches button:active{transform:scale(.92)}
+.pk-fill-prompt>span:first-child .pk-icon{width:19px;height:19px}
+.pk-fill-prompt em{display:inline-flex;align-items:center;gap:4px}
+.pk-fill-prompt em .pk-icon,.pk-stat em .pk-icon{transition:transform .25s var(--pk-ease)}
+.pk-fill-prompt:hover em .pk-icon{transform:translateX(3px)}
+.pk-dismiss,.modal-close,.pk-search-clear,.pk-menu-trigger{display:grid;place-items:center;padding:0}
+.pk-dismiss .pk-icon{width:14px;height:14px}
+.modal-close .pk-icon{width:16px;height:16px}
+.pk-search-clear .pk-icon{width:12px;height:12px}
+.pk-menu-trigger .pk-icon{width:20px;height:20px}
+.toast .pk-icon{width:15px;height:15px;margin-right:7px;color:#7fe0b0}
+.pk-magnetic .pk-icon,.pk-button .pk-icon,.pk-progress-label .pk-icon,.button .pk-icon{width:1.15em;height:1.15em;margin-right:.2em}
+.bank-hub .button .pk-icon,.bank-review .button .pk-icon{margin:0 0 0 .25em}
+.pk-title-icon{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:4px;border-radius:10px;vertical-align:-7px;background:color-mix(in srgb,var(--bucket) 18%,transparent);color:var(--bucket)}
+.pk-title-icon .pk-icon{width:20px;height:20px}
+/* Pastel bucket colours read faint on mint glass: deepen the icon, keep the tile tint. */
+:root[data-theme=light] :is(.pk-bucket-icon,.pk-entry-icon,.pk-places button span,.pk-title-icon) .pk-icon{filter:brightness(.78) saturate(1.5)}

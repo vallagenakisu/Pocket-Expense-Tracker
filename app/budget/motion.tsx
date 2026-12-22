@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import { Icon, type IconName } from "./icons";
 
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -114,7 +115,7 @@ export function Magnetic({ children, className = "", onClick, strength = 0.22 }:
 // ---------------------------------------------------------------------------
 /** Tab pill glide: the front edge moves first and the back catches up. */
 export function PillTabs<T extends string>({ items, value, onChange, label, className = "", render }: {
-  items: { value: T; label: string; icon?: string; badge?: number }[];
+  items: { value: T; label: string; icon?: IconName; badge?: number }[];
   value: T;
   onChange: (value: T) => void;
   label: string;
@@ -173,7 +174,7 @@ export function PillTabs<T extends string>({ items, value, onChange, label, clas
           className={item.value === value ? "selected" : ""}
           onClick={() => onChange(item.value)}
         >
-          {item.icon && <span className="pk-pill-icon" aria-hidden="true">{item.icon}</span>}
+          {item.icon && <span className="pk-pill-icon" aria-hidden="true"><Icon name={item.icon} weight={item.value === value ? "fill" : "regular"} /></span>}
           <span className="pk-pill-label">{item.label}</span>
           {!!item.badge && <em className="pk-badge" aria-label={`${item.badge} need attention`}>{item.badge}</em>}
         </button>
@@ -238,7 +239,7 @@ export function ProgressButton({ children, run, className = "", disabled, doneLa
       aria-busy={phase === "busy"}
       style={{ "--progress": progress } as CSSProperties}
     >
-      <span className="pk-progress-label">{phase === "done" ? `✓ ${doneLabel}` : children}</span>
+      <span className="pk-progress-label">{phase === "done" ? <><Icon name="check" /> {doneLabel}</> : children}</span>
       <span className="pk-progress-bar" aria-hidden="true"><i /></span>
     </button>
   );
@@ -246,7 +247,7 @@ export function ProgressButton({ children, run, className = "", disabled, doneLa
 
 // ---------------------------------------------------------------------------
 /** Origin-aware menu: it grows out of the button that opened it, and stays on screen. */
-export function Menu({ label, trigger = "⋯", items }: {
+export function Menu({ label, trigger = <Icon name="more" weight="bold" />, items }: {
   label: string;
   trigger?: ReactNode;
   items: { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean }[];
@@ -348,7 +349,7 @@ export function SearchExpand({ value, onChange, placeholder = "Search" }: { valu
   return (
     <div className={"pk-search" + (open ? " open" : "")}>
       <button type="button" className="pk-search-icon" aria-label={open ? "Search" : "Open search"} onClick={() => (open ? input.current?.focus() : setOpen(true))}>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m15.5 15.5 5 5" /></svg>
+        <Icon name="search" />
       </button>
       <input
         ref={input}
@@ -363,7 +364,7 @@ export function SearchExpand({ value, onChange, placeholder = "Search" }: { valu
       />
       {open && value && (
         <button type="button" className="pk-search-clear" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => { onChange(""); input.current?.focus(); }}>
-          ×
+          <Icon name="close" />
         </button>
       )}
     </div>

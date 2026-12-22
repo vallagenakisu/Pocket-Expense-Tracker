@@ -33,6 +33,7 @@ import {
   type PlanLine,
 } from "@/lib/ledger";
 import { SyncOrb, type SyncOutcome } from "./budget/sync-orb";
+import { Icon } from "./budget/icons";
 import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
 import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
 import { PillTabs, Toggle } from "./budget/motion";
@@ -877,18 +878,18 @@ export default function Home() {
           value={tab}
           onChange={(t) => { setTab(t); setOpenEntryId(null); }}
           items={[
-            { value: "Dashboard", label: "Home", icon: "⌂" },
-            { value: "Buckets", label: "Buckets", icon: "◫" },
-            { value: "Transactions", label: "History", icon: "≡" },
-            { value: "Savings", label: "Savings", icon: "♡" },
-            { value: "Settings", label: "Settings", icon: "⚙", badge: syncStatus.failed },
+            { value: "Dashboard", label: "Home", icon: "home" },
+            { value: "Buckets", label: "Buckets", icon: "buckets" },
+            { value: "Transactions", label: "History", icon: "history" },
+            { value: "Savings", label: "Savings", icon: "savings" },
+            { value: "Settings", label: "Settings", icon: "settings", badge: syncStatus.failed },
           ]}
         />
         {modal && (
           <div className="modal-backdrop" onClick={() => setModal(null)}>
             <div className="modal pk-modal" onClick={(e) => e.stopPropagation()}>
               <button className="modal-close" aria-label="Close" onClick={() => setModal(null)}>
-                ×
+                <Icon name="close" />
               </button>
               {modal.type === "entry" ? (
                 <MoneyForm
@@ -995,7 +996,7 @@ export default function Home() {
             </div>
           </div>
         )}
-        {notice && <div className="toast">✓ &nbsp; {notice}</div>}
+        {notice && <div className="toast"><Icon name="check" /> {notice}</div>}
       </section>
     </main>
   );

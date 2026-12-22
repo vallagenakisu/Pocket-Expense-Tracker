@@ -33,12 +33,12 @@ const PERIODIC_MS = 60_000;
 const TABLES = ['transactions', 'categories', 'savings_goals', 'goal_contributions', 'bank_messages'];
 
 export const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
-  { name: 'Food & dining', icon: '◒', color: '#e6a277', kind: 'expense' },
-  { name: 'Transport', icon: '↗', color: '#80a9a0', kind: 'expense' },
-  { name: 'Utilities', icon: '⌁', color: '#9298c2', kind: 'expense' },
-  { name: 'Shopping', icon: '◇', color: '#d18da3', kind: 'expense' },
-  { name: 'Health', icon: '✳', color: '#b5a16c', kind: 'expense' },
-  { name: 'Other', icon: '✦', color: '#9a9a8e', kind: 'expense' },
+  { name: 'Food & dining', icon: 'food', color: '#e6a277', kind: 'expense' },
+  { name: 'Transport', icon: 'transport', color: '#80a9a0', kind: 'expense' },
+  { name: 'Utilities', icon: 'bills', color: '#9298c2', kind: 'expense' },
+  { name: 'Shopping', icon: 'shopping', color: '#d18da3', kind: 'expense' },
+  { name: 'Health', icon: 'health', color: '#b5a16c', kind: 'expense' },
+  { name: 'Other', icon: 'other', color: '#9a9a8e', kind: 'expense' },
 ];
 
 /** The same id on every device, so default categories created offline on two phones are one record. */

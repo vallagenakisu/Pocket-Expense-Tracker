@@ -8,6 +8,9 @@ import {
   type BucketView, type EntryKind,
 } from "@/lib/ledger";
 import { Menu, useVelocityTilt } from "./motion";
+import { BucketGlyph } from "./icons";
+
+export { BUCKET_ICONS } from "./icons";
 
 export const money = formatTaka;
 export const moneyP = formatPoisha;
@@ -24,7 +27,6 @@ export const KIND_LABEL: Record<EntryKind, string> = {
   savings_withdrawal: "From savings",
 };
 
-export const BUCKET_ICONS = ["◒", "↗", "⌂", "⌁", "◇", "✳", "♡", "☕", "✦", "♪", "✈", "⚑"];
 export const BUCKET_COLORS = ["#e6a277", "#80a9a0", "#9298c2", "#d18da3", "#b5a16c", "#8fc8ff", "#a3c97f", "#c792ea", "#9a9a8e"];
 
 /** + for money coming into Pocket, − for money leaving it, nothing for moves inside. */
@@ -52,11 +54,11 @@ export function iconFor(tx: Tx, buckets: Category[]) {
   const id = tx.kind === "expense" ? tx.from_account : tx.kind === "allocation" ? tx.to_account : null;
   const bucket = id ? buckets.find((b) => b.id === id) : counts(tx) ? null : buckets.find((b) => b.name === tx.category);
   if (bucket) return { icon: bucket.icon, color: bucket.color };
-  if (tx.to_account === SAVINGS || tx.from_account === SAVINGS) return { icon: "♡", color: "#c792ea" };
-  if (tx.kind === "income") return { icon: "＋", color: "#a3c97f" };
-  if (tx.kind === "transfer") return { icon: "⇄", color: "#8fc8ff" };
-  if (tx.to_account === UNALLOCATED || tx.from_account === UNALLOCATED) return { icon: "◌", color: "#8fc8ff" };
-  return { icon: "•", color: "#9a9a8e" };
+  if (tx.to_account === SAVINGS || tx.from_account === SAVINGS) return { icon: "savings", color: "#c792ea" };
+  if (tx.kind === "income") return { icon: "income", color: "#a3c97f" };
+  if (tx.kind === "transfer") return { icon: "transfer", color: "#8fc8ff" };
+  if (tx.to_account === UNALLOCATED || tx.from_account === UNALLOCATED) return { icon: "unallocated", color: "#8fc8ff" };
+  return { icon: "entry", color: "#9a9a8e" };
 }
 
 // ---------------------------------------------------------------------------
@@ -121,7 +123,7 @@ export function EntryRow({ tx, buckets, open, onSwipe, onEdit, onDelete }: {
         onPointerCancel={() => { start.current = null; tilt.release(); setDrag(null); }}
         onKeyDown={onKeyDown}
       >
-        <span className="pk-entry-icon" style={{ color, background: color + "22" }} aria-hidden="true">{icon}</span>
+        <span className="pk-entry-icon" style={{ color, background: color + "22" }} aria-hidden="true"><BucketGlyph icon={icon} /></span>
         <span className="pk-entry-main">
           <b>{tx.title}</b>
           <small>
@@ -157,7 +159,7 @@ export function BucketCard({ view, bucket, onOpen, menu }: {
     <article className={"pk-bucket " + level} style={{ "--bucket": bucket.color } as CSSProperties}>
       <button type="button" className="pk-bucket-open" onClick={onOpen} aria-label={`${bucket.name}: ${moneyP(view.balance)} available. Open`} />
       <header>
-        <span className="pk-bucket-icon" aria-hidden="true">{bucket.icon}</span>
+        <span className="pk-bucket-icon" aria-hidden="true"><BucketGlyph icon={bucket.icon} /></span>
         <b>{bucket.name}</b>
         {menu && <Menu label={`${bucket.name} actions`} items={menu} />}
       </header>

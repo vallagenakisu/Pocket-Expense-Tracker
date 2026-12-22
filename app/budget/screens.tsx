@@ -9,6 +9,7 @@ import {
 } from "@/lib/ledger";
 import { LiquidHeart, Magnetic, PillTabs, Reveal, SearchExpand } from "./motion";
 import { BucketCard, EntryRow, Stat, moneyP } from "./shared";
+import { BucketGlyph, Icon } from "./icons";
 
 type EntryActions = {
   openId: string | null;
@@ -53,7 +54,7 @@ export function WarningList({ warnings, onDismiss, onOpenBucket, limit = 3 }: {
             <p>{w.message}</p>
             {w.bucketId && <button type="button" className="pk-link" onClick={() => onOpenBucket(w.bucketId!)}>Open bucket</button>}
           </div>
-          <button type="button" className="pk-dismiss" aria-label={`Dismiss: ${w.title}`} onClick={() => onDismiss(w.key)}>×</button>
+          <button type="button" className="pk-dismiss" aria-label={`Dismiss: ${w.title}`} onClick={() => onDismiss(w.key)}><Icon name="close" /></button>
         </article>
       ))}
       {warnings.length > limit && (
@@ -102,7 +103,7 @@ export function Dashboard({ ready, pos, stats, budget, views, buckets, recent, w
           <small>Available to spend</small>
           <strong className={available < 0 ? "negative" : ""}>{moneyP(available)}</strong>
           <div className="pk-hero-grid">
-            <Stat label="Unallocated" value={moneyP(pos.unallocated)} tone={pos.unallocated < 0 ? "negative" : ""} onClick={() => onAction("allocation")} hint="Fill a bucket →" />
+            <Stat label="Unallocated" value={moneyP(pos.unallocated)} tone={pos.unallocated < 0 ? "negative" : ""} onClick={() => onAction("allocation")} hint="Fill a bucket" />
             <Stat label="Savings" value={moneyP(pos.savings)} />
             <Stat label="Spent this month" value={moneyP(stats.spent)} />
             <Stat
@@ -114,19 +115,19 @@ export function Dashboard({ ready, pos, stats, budget, views, buckets, recent, w
           </div>
         </section>
         <div className="pk-actions">
-          <Magnetic className="primary" onClick={() => onAction("expense")}>＋ Add expense</Magnetic>
-          <Magnetic onClick={() => onAction("income")}>＋ Add money</Magnetic>
-          <Magnetic onClick={() => onAction("transfer")}>⇄ Transfer</Magnetic>
-          <Magnetic onClick={() => onAction("savings_deposit")}>♡ Add to savings</Magnetic>
+          <Magnetic className="primary" onClick={() => onAction("expense")}><Icon name="plus" /> Add expense</Magnetic>
+          <Magnetic onClick={() => onAction("income")}><Icon name="income" /> Add money</Magnetic>
+          <Magnetic onClick={() => onAction("transfer")}><Icon name="transfer" /> Transfer</Magnetic>
+          <Magnetic onClick={() => onAction("savings_deposit")}><Icon name="savings" /> Add to savings</Magnetic>
         </div>
         {fillTotal > 0 && pos.unallocated > 0 && (
           <button type="button" className="pk-fill-prompt" onClick={onFill}>
-            <span aria-hidden="true">◌</span>
+            <span aria-hidden="true"><Icon name="unallocated" weight="duotone" /></span>
             <span>
               <b>Fill your buckets for this month</b>
               <small>{fillPlan.length} bucket{fillPlan.length === 1 ? "" : "s"} · {moneyP(fillTotal)} from Unallocated</small>
             </span>
-            <em>Fill →</em>
+            <em>Fill <Icon name="next" /></em>
           </button>
         )}
         <section>
@@ -172,7 +173,7 @@ export function BucketsScreen({ pos, views, archived, buckets, onNew, onOpen, on
     <div className="pk-screen">
       <div className="pk-title-row">
         <h1>Buckets</h1>
-        <button type="button" className="pk-button" onClick={onNew}>＋ New bucket</button>
+        <button type="button" className="pk-button" onClick={onNew}><Icon name="plus" /> New bucket</button>
       </div>
       <section className="pk-unallocated">
         <div>
@@ -212,7 +213,7 @@ export function BucketsScreen({ pos, views, archived, buckets, onNew, onOpen, on
             <ul>
               {archived.map((b) => (
                 <li key={b.id}>
-                  <span aria-hidden="true">{b.icon}</span> {b.name}
+                  <span aria-hidden="true"><BucketGlyph icon={b.icon} /></span> {b.name}
                   <small>{moneyP(pos.buckets.get(b.id) ?? 0)}</small>
                   <button type="button" className="pk-link" onClick={() => onRestore(b.id)}>Restore</button>
                 </li>
@@ -233,7 +234,7 @@ export function BucketDetail({ view, bucket, entries, buckets, actions, onAlloca
   const [shown, setShown] = useState(20);
   return (
     <div className="pk-form pk-bucket-detail" style={{ "--bucket": bucket.color } as CSSProperties}>
-      <h2><span aria-hidden="true">{bucket.icon}</span> {bucket.name}{bucket.archived_at ? " · archived" : ""}</h2>
+      <h2><span className="pk-title-icon" aria-hidden="true"><BucketGlyph icon={bucket.icon} /></span> {bucket.name}{bucket.archived_at ? " · archived" : ""}</h2>
       <div className="pk-hero-grid">
         <Stat label="Balance" value={moneyP(view.balance)} tone={view.balance < 0 ? "negative" : ""} />
         <Stat label="Spent this month" value={moneyP(view.spent)} />
@@ -242,7 +243,7 @@ export function BucketDetail({ view, bucket, entries, buckets, actions, onAlloca
       </div>
       {!bucket.archived_at && (
         <div className="pk-detail-actions">
-          <button type="button" className="pk-button" onClick={onExpense}>＋ Expense</button>
+          <button type="button" className="pk-button" onClick={onExpense}><Icon name="plus" /> Expense</button>
           <button type="button" className="pk-button ghost" onClick={onAllocate}>Add money</button>
           <button type="button" className="pk-button ghost" onClick={onTransferOut}>Move out</button>
           <button type="button" className="pk-button ghost" onClick={onEdit}>Edit</button>
@@ -295,7 +296,7 @@ export function TransactionsScreen({ entries, buckets, actions, onAdd }: { entri
         <h1>Transactions</h1>
         <div className="pk-title-tools">
           <SearchExpand value={query} onChange={setQuery} placeholder="Search entries" />
-          <button type="button" className="pk-button" onClick={onAdd}>＋ Add</button>
+          <button type="button" className="pk-button" onClick={onAdd}><Icon name="plus" /> Add</button>
         </div>
       </div>
       <PillTabs label="Show" items={FILTERS} value={filter} onChange={setFilter} className="pk-filters" />
@@ -333,7 +334,7 @@ export function SavingsScreen({ entries, pos, buckets, month, actions, onDeposit
           <strong className={pos.savings < 0 ? "negative" : ""}>{moneyP(pos.savings)}</strong>
           <p>{Math.round(share * 100)}% of all your money is saved.</p>
           <div className="pk-detail-actions">
-            <button type="button" className="pk-button" onClick={onDeposit}>♡ Add to savings</button>
+            <button type="button" className="pk-button" onClick={onDeposit}><Icon name="savings" /> Add to savings</button>
             <button type="button" className="pk-button ghost" onClick={onWithdraw}>Withdraw</button>
           </div>
         </div>
@@ -343,12 +344,12 @@ export function SavingsScreen({ entries, pos, buckets, month, actions, onDeposit
         <Stat label="Total withdrawn" value={moneyP(stats.withdrawn)} />
       </div>
       <button type="button" className="pk-fill-prompt" onClick={onSweep}>
-        <span aria-hidden="true">♡</span>
+        <span aria-hidden="true"><Icon name="savings" weight="duotone" /></span>
         <span>
           <b>Month end: move leftovers to savings</b>
           <small>Review what’s left in each bucket and choose what to save.</small>
         </span>
-        <em>Review →</em>
+        <em>Review <Icon name="next" /></em>
       </button>
       <MonthSummaryCard entries={entries} buckets={buckets} current={month} />
       {stats.months.length > 0 && (

@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { splitMessages, type RawMessage, type ReviewItem } from "@/lib/bank-sms";
 import type { BankMessage, Category, Tx } from "@/lib/local-store";
 import { balanceOf, formatPoisha, formatTaka as money, type Position } from "@/lib/ledger";
+import { Icon } from "./budget/icons";
 const prettyDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -22,14 +23,14 @@ export function BankBanner({ count, onOpen }: { count: number; onOpen: () => voi
   if (!count) return null;
   return (
     <button type="button" className="bank-banner" onClick={onOpen}>
-      <span aria-hidden="true">✉</span>
+      <span aria-hidden="true"><Icon name="sms" weight="duotone" /></span>
       <span>
         <b>
           {count} bank transaction{count === 1 ? "" : "s"} to review
         </b>
         <small>From your City Bank SMS · tell Pocket what each was for</small>
       </span>
-      <em>Review →</em>
+      <em>Review <Icon name="next" /></em>
     </button>
   );
 }
@@ -149,7 +150,7 @@ function ImportPanel({ onImport }: { onImport: (messages: RawMessage[]) => Promi
         disabled={busy || !text.trim()}
         onClick={() => void run(splitMessages(text))}
       >
-        {busy ? "Reading…" : "Read messages"} <span>↗</span>
+        {busy ? "Reading…" : "Read messages"} <Icon name="open" />
       </button>
       {result && (
         <p className="bank-result" role="status">
@@ -267,7 +268,7 @@ function AutomationPanel({ api }: { api: AutomationApi | null }) {
         </div>
       ) : (
         <button type="button" className="button dark submit" disabled={busy} onClick={() => void createKey()}>
-          Create my import key <span>↗</span>
+          Create my import key <Icon name="open" />
         </button>
       )}
       <ol className="bank-steps">
