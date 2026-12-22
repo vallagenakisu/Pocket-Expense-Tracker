@@ -28,9 +28,9 @@ export function BankBanner({ count, onOpen }: { count: number; onOpen: () => voi
         <b>
           {count} bank transaction{count === 1 ? "" : "s"} to review
         </b>
-        <small>From your City Bank SMS · tell Pocket what each was for</small>
+        <small>From City Bank SMS</small>
       </span>
-      <em>Review <Icon name="next" /></em>
+      <em>Review <Icon name="chevron" /></em>
     </button>
   );
 }
@@ -53,10 +53,7 @@ export function BankHub({
   return (
     <div className="bank-hub">
       <h2>Bank SMS</h2>
-      <p className="form-sub">
-        Bring City Bank transactions into Pocket. One-time passwords and other messages are
-        ignored. You choose what each transaction was for before it is added.
-      </p>
+      <p className="form-sub">Import City Bank SMS. You choose what each one was for.</p>
       {pending > 0 && (
         <div className="bank-pending">
           <span>

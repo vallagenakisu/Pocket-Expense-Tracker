@@ -10,8 +10,6 @@
     "test:sync": "node tests/sync/database.test.mjs && tsx tests/sync/devices.test.mts && tsx tests/sync/legacy.test.mts && tsx tests/sync/bank-sms.test.mts && tsx tests/sync/buckets.test.mts && tsx tests/ledger/ledger.test.mts"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "^5.3.1",
-    "@fontsource-variable/manrope": "^5.3.2",
     "@phosphor-icons/react": "^2.1.10",
     "@supabase/supabase-js": "^2.49.1",
     "next": "^15.2.0",

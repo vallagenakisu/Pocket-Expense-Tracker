@@ -88,7 +88,8 @@ function reconciles(entries: LedgerEntry[]) {
   const list = warnings(entries, buckets, '2026-03');
   const food = list.find((w) => w.bucketId === FOOD)!;
   assert.equal(food.level, 'high');
-  assert.equal(food.message, 'Your Food bucket has used 85% of its monthly budget. You have ৳750 remaining.');
+  assert.equal(food.title, 'Food at 85%');
+  assert.equal(food.message, '৳750 left this month.');
   ok('scenario 7: ৳4,250 of a ৳5,000 Food budget gives the 85% warning with ৳750 remaining');
 }
 
@@ -202,7 +203,7 @@ function reconciles(entries: LedgerEntry[]) {
   const list = warnings(entries, buckets, '2026-05');
   const month = list.find((w) => !w.bucketId)!;
   assert.equal(month.level, 'info');
-  assert.ok(month.message.includes('৳7,000 of your ৳10,000'));
+  assert.equal(month.message, '৳7,000 of ৳10,000 spent.');
   assert.equal(list.find((w) => w.bucketId === TRANSPORT)!.level, 'high');
   const low = warnings([income(100, '2026-05-01'), allocate(FOOD, 100, '2026-05-01'), spend(FOOD, 1, '2026-05-02')], buckets, '2026-05');
   assert.equal(low.find((w) => w.bucketId === FOOD)!.level, 'low');

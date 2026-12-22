@@ -1,7 +1,7 @@
 "use client";
 // Pieces shared by Pocket's screens: amounts, entry rows and bucket cards.
 import { useRef, useState } from "react";
-import type { CSSProperties, KeyboardEvent } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 import type { Category, Tx } from "@/lib/local-store";
 import {
   OUTSIDE, SAVINGS, UNALLOCATED, budgetLevel, counts, formatPoisha, formatTaka, placeName,
@@ -15,8 +15,26 @@ export { BUCKET_ICONS } from "./icons";
 export const money = formatTaka;
 export const moneyP = formatPoisha;
 
+/** An amount with a smaller, lighter ৳ so the digits carry the weight. */
+export function Amount({ value, whole = false }: { value: number; whole?: boolean }) {
+  const text = whole ? formatTaka(value) : formatPoisha(value);
+  const at = text.indexOf("৳");
+  if (at < 0) return <>{text}</>;
+  return <>{text.slice(0, at)}<span className="pk-cur">৳</span>{text.slice(at + 1)}</>;
+}
+
 export const prettyDate = (iso: string) =>
   new Date(iso.slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+/** "Today", "Yesterday", "21 Dec", or "21 Dec 2025" for another year. */
+export function shortDate(iso: string, today = new Date()) {
+  const day = new Date(iso.slice(0, 10) + "T00:00:00");
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const days = Math.round((start.getTime() - day.getTime()) / 86_400_000);
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return day.toLocaleDateString("en-GB", day.getFullYear() === today.getFullYear() ? { day: "numeric", month: "short" } : { day: "numeric", month: "short", year: "numeric" });
+}
 
 export const KIND_LABEL: Record<EntryKind, string> = {
   income: "Income",
@@ -27,7 +45,16 @@ export const KIND_LABEL: Record<EntryKind, string> = {
   savings_withdrawal: "From savings",
 };
 
-export const BUCKET_COLORS = ["#e6a277", "#80a9a0", "#9298c2", "#d18da3", "#b5a16c", "#8fc8ff", "#a3c97f", "#c792ea", "#9a9a8e"];
+/** Bucket colours, all at the same lightness (OKLCH L 0.66) so no tile looks muddier than another. */
+export const BUCKET_COLORS = ["#d47452", "#bd8630", "#60a563", "#37a69a", "#4b99d7", "#8b85de", "#b078c9", "#c673a3", "#8794a1"];
+const [CORAL, AMBER, GREEN, TEAL, BLUE, INDIGO, VIOLET, PINK, SLATE] = BUCKET_COLORS;
+/** The colours buckets used before, mapped to their place in the palette above. */
+const OLD_COLORS: Record<string, string> = {
+  "#e6a277": CORAL, "#b5a16c": AMBER, "#a3c97f": GREEN, "#80a9a0": TEAL, "#8fc8ff": BLUE,
+  "#9298c2": INDIGO, "#c792ea": VIOLET, "#d18da3": PINK, "#9a9a8e": SLATE,
+};
+export const tone = (color: string) => OLD_COLORS[color.toLowerCase()] ?? color;
+export const PLACE_COLOR = { savings: VIOLET, income: GREEN, unallocated: BLUE, other: SLATE };
 
 /** + for money coming into Pocket, − for money leaving it, nothing for moves inside. */
 export function signOf(tx: Tx) {
@@ -37,16 +64,16 @@ export function signOf(tx: Tx) {
   return "";
 }
 
-/** "Food → Outside" style route, in words. */
+/** Where the money went, in words: "Unallocated to Food". */
 export function routeText(tx: Tx, buckets: Category[]) {
-  if (!counts(tx)) return `${tx.category} · before buckets`;
+  if (!counts(tx)) return tx.category;
   const from = placeName(tx.from_account, buckets);
   const to = placeName(tx.to_account, buckets);
   switch (tx.kind) {
     case "income": return "Into Unallocated";
     case "expense": return from;
-    case "allocation": return `Unallocated → ${to}`;
-    default: return `${from} → ${to}`;
+    case "allocation": return `Unallocated to ${to}`;
+    default: return `${from} to ${to}`;
   }
 }
 
@@ -54,17 +81,19 @@ export function iconFor(tx: Tx, buckets: Category[]) {
   const id = tx.kind === "expense" ? tx.from_account : tx.kind === "allocation" ? tx.to_account : null;
   const bucket = id ? buckets.find((b) => b.id === id) : counts(tx) ? null : buckets.find((b) => b.name === tx.category);
   if (bucket) return { icon: bucket.icon, color: bucket.color };
-  if (tx.to_account === SAVINGS || tx.from_account === SAVINGS) return { icon: "savings", color: "#c792ea" };
-  if (tx.kind === "income") return { icon: "income", color: "#a3c97f" };
-  if (tx.kind === "transfer") return { icon: "transfer", color: "#8fc8ff" };
-  if (tx.to_account === UNALLOCATED || tx.from_account === UNALLOCATED) return { icon: "unallocated", color: "#8fc8ff" };
-  return { icon: "entry", color: "#9a9a8e" };
+  if (tx.to_account === SAVINGS || tx.from_account === SAVINGS) return { icon: "savings", color: PLACE_COLOR.savings };
+  if (tx.kind === "income") return { icon: "income", color: PLACE_COLOR.income };
+  if (tx.kind === "transfer") return { icon: "transfer", color: PLACE_COLOR.unallocated };
+  if (tx.to_account === UNALLOCATED || tx.from_account === UNALLOCATED) return { icon: "unallocated", color: PLACE_COLOR.unallocated };
+  return { icon: "entry", color: PLACE_COLOR.other };
 }
 
 // ---------------------------------------------------------------------------
 /** One entry. Swipe left (or press ←) for Edit and Delete; it tilts with the drag. */
-export function EntryRow({ tx, buckets, open, onSwipe, onEdit, onDelete }: {
+export function EntryRow({ tx, buckets, open, onSwipe, onEdit, onDelete, showDate = true }: {
   tx: Tx; buckets: Category[]; open: boolean; onSwipe: (open: boolean) => void; onEdit: () => void; onDelete: () => void;
+  /** Off where a day heading above the row already gives the date. */
+  showDate?: boolean;
 }) {
   const start = useRef<{ x: number; y: number; offset: number; horizontal: boolean } | null>(null);
   const [drag, setDrag] = useState<number | null>(null);
@@ -90,7 +119,7 @@ export function EntryRow({ tx, buckets, open, onSwipe, onEdit, onDelete }: {
         style={style}
         role="group"
         tabIndex={0}
-        aria-label={`${tx.title}, ${sign === "−" ? "minus " : sign === "+" ? "plus " : ""}${money(tx.amount)}, ${routeText(tx, buckets)}, ${prettyDate(tx.date)}. Press Enter to edit, or the left arrow for more actions.`}
+        aria-label={`${tx.title}, ${sign === "−" ? "minus " : sign === "+" ? "plus " : ""}${money(tx.amount)}, ${routeText(tx, buckets)}, ${prettyDate(tx.date)}${legacy ? ", from before buckets" : ""}. Press Enter to edit, or the left arrow for more actions.`}
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0) return;
           start.current = { x: e.clientX, y: e.clientY, offset: open ? -150 : 0, horizontal: false };
@@ -127,12 +156,13 @@ export function EntryRow({ tx, buckets, open, onSwipe, onEdit, onDelete }: {
         <span className="pk-entry-main">
           <b>{tx.title}</b>
           <small>
-            {routeText(tx, buckets)} · {prettyDate(tx.date)}
+            {routeText(tx, buckets)}
+            {showDate ? ` · ${shortDate(tx.date)}` : ""}
             {tx.merchant ? ` · ${tx.merchant}` : ""}
           </small>
         </span>
         <span className={"pk-entry-amount" + (sign === "+" ? " in" : sign === "" ? " move" : "") + (legacy ? " legacy" : "")}>
-          {sign}{money(tx.amount)}
+          {sign}<Amount value={tx.amount} whole />
         </span>
       </div>
     </div>
@@ -160,29 +190,29 @@ export function BucketCard({ view, bucket, onOpen, menu }: {
       <button type="button" className="pk-bucket-open" onClick={onOpen} aria-label={`${bucket.name}: ${moneyP(view.balance)} available. Open`} />
       <header>
         <span className="pk-bucket-icon" aria-hidden="true"><BucketGlyph icon={bucket.icon} /></span>
-        <b>{bucket.name}</b>
         {menu && <Menu label={`${bucket.name} actions`} items={menu} />}
       </header>
-      <strong className={view.balance < 0 ? "negative" : ""}>{moneyP(view.balance)}</strong>
+      <b className="pk-bucket-name">{bucket.name}</b>
+      <strong className={view.balance < 0 ? "negative" : ""}><Amount value={view.balance} /></strong>
       {view.budget > 0 ? (
         <>
           <div className="pk-meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(100, used ?? 0)} aria-label={`${used}% of the monthly budget spent`}>
             <i style={{ width: `${Math.min(100, view.used ?? 0)}%` }} />
           </div>
           <small>
-            {moneyP(view.spent)} of {moneyP(view.budget)} spent · {used}%
-            <span>{view.remaining >= 0 ? `${moneyP(view.remaining)} left` : `${moneyP(-view.remaining)} over`}</span>
+            {moneyP(view.spent)} of {moneyP(view.budget)}
+            <span>{used}%</span>
           </small>
         </>
-      ) : (
-        <small>{view.spent > 0 ? `${moneyP(view.spent)} spent this month` : "No monthly budget"}</small>
-      )}
+      ) : view.spent > 0 ? (
+        <small>{moneyP(view.spent)} spent</small>
+      ) : null}
     </article>
   );
 }
 
 /** A labelled figure. */
-export function Stat({ label, value, tone, onClick, hint }: { label: string; value: string; tone?: string; onClick?: () => void; hint?: string }) {
+export function Stat({ label, value, tone, onClick, hint }: { label: string; value: ReactNode; tone?: string; onClick?: () => void; hint?: ReactNode }) {
   const body = (
     <>
       <small>{label}</small>

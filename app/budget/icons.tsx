@@ -18,6 +18,7 @@ import { Baby } from "@phosphor-icons/react/dist/ssr/Baby";
 import { Barbell } from "@phosphor-icons/react/dist/ssr/Barbell";
 import { Basket } from "@phosphor-icons/react/dist/ssr/Basket";
 import { Briefcase } from "@phosphor-icons/react/dist/ssr/Briefcase";
+import { CaretRight } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import { Car } from "@phosphor-icons/react/dist/ssr/Car";
 import { Check } from "@phosphor-icons/react/dist/ssr/Check";
 import { ClockCounterClockwise } from "@phosphor-icons/react/dist/ssr/ClockCounterClockwise";
@@ -68,6 +69,7 @@ const ICONS = {
   more: DotsThree,
   search: MagnifyingGlass,
   next: ArrowRight,
+  chevron: CaretRight,
   open: ArrowUpRight,
   sms: Envelope,
   // Buckets

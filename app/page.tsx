@@ -34,6 +34,7 @@ import {
 } from "@/lib/ledger";
 import { SyncOrb, type SyncOutcome } from "./budget/sync-orb";
 import { Icon } from "./budget/icons";
+import { tone } from "./budget/shared";
 import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
 import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
 import { PillTabs, Toggle } from "./budget/motion";
@@ -365,11 +366,11 @@ export default function Home() {
 
   async function syncNow(): Promise<SyncOutcome> {
     if (localTest) {
-      showNotice("Local test mode · nothing is sent to the cloud", 3200);
+      showNotice("Test mode. Nothing to sync.", 3200);
       return "local";
     }
     if (!navigator.onLine) {
-      showNotice("Offline · your changes are safe on this device", 3200);
+      showNotice("Offline. Changes are saved here.", 3200);
       return "offline";
     }
     const engine = engineRef.current;
@@ -449,7 +450,8 @@ export default function Home() {
   // Money
   const today = localDate(new Date(clock));
   const month = monthOf(today);
-  const allBuckets = useMemo(() => cats.filter((c) => c.kind !== "income"), [cats]);
+  // Old palette colours show as their new equivalents.
+  const allBuckets = useMemo(() => cats.filter((c) => c.kind !== "income").map((c) => ({ ...c, color: tone(c.color) })), [cats]);
   const activeBuckets = useMemo(() => allBuckets.filter((b) => !b.archived_at), [allBuckets]);
   const archivedBuckets = useMemo(() => allBuckets.filter((b) => b.archived_at), [allBuckets]);
   const pos = useMemo(() => position(tx, allBuckets), [tx, allBuckets]);
@@ -493,12 +495,12 @@ export default function Home() {
     setAlertHint("");
     if (on) {
       if (typeof Notification === "undefined") {
-        setAlertHint("This browser can’t show notifications. On iPhone, add Pocket to the Home Screen first. Warnings still appear on the Dashboard.");
+        setAlertHint("This browser can’t notify. On iPhone, add Pocket to the Home Screen first.");
         return;
       }
       const permission = Notification.permission === "default" ? await Notification.requestPermission() : Notification.permission;
       if (permission !== "granted") {
-        setAlertHint("Notifications are turned off for Pocket in your settings. Warnings still appear on the Dashboard.");
+        setAlertHint("Notifications are off for Pocket in your settings.");
         return;
       }
     }
@@ -624,7 +626,7 @@ export default function Home() {
     };
   }, [localTest]);
   const status = localTest
-    ? { tone: "offline", text: "Local test mode · not syncing" }
+    ? { tone: "offline", text: "Test mode" }
     : statusLine(syncStatus, online);
   /** Keep new bank transactions for review. Messages already seen, codes and other texts are left out. */
   async function importBankMessages(raw: RawMessage[]): Promise<ImportResult | null> {
@@ -713,7 +715,7 @@ export default function Home() {
         </header>
         {updateReady && (
           <button type="button" className="update-banner" onClick={() => void updateApp()}>
-            A new version of Pocket is ready · <b>Reload</b>
+            New version ready · <b>Reload</b>
           </button>
         )}
         <div className="content simple-content pk-content" key={tab}>
@@ -774,7 +776,6 @@ export default function Home() {
                 <h2>This device</h2>
                 <Toggle
                   label="Dark theme"
-                  hint="Use the dark look instead of mint glass."
                   checked={theme === "dark"}
                   onChange={(on) => {
                     const next = on ? "dark" : "light";
@@ -784,19 +785,18 @@ export default function Home() {
                 />
                 <Toggle
                   label="Spending alerts"
-                  hint="A notification when a bucket or your month passes 70%, 85% or 100% of its budget, once each a month. Warnings always show on Home."
+                  hint="At 70%, 85% and 100% of a budget."
                   checked={alerts}
                   onChange={(on) => void toggleAlerts(on)}
                 />
                 {alertHint && <p className="pk-hint" role="status">{alertHint}</p>}
               </section>
-              <section className="pk-card">
-                <h2>Bank SMS</h2>
-                <p className="pk-hint">Bring City Bank transactions into Pocket and say what each was for.</p>
-                <button type="button" className="pk-button" onClick={() => setModal({ type: "bank" })}>
-                  {bankReview.queue.length ? `Open · ${bankReview.queue.length} to review` : "Open Bank SMS"}
-                </button>
-              </section>
+              <button type="button" className="pk-row-link" onClick={() => setModal({ type: "bank" })}>
+                <span aria-hidden="true"><Icon name="sms" weight="duotone" /></span>
+                <b>Bank SMS</b>
+                {bankReview.queue.length > 0 && <em>{bankReview.queue.length} to review</em>}
+                <Icon name="chevron" />
+              </button>
             <section className="sync-screen">
               <h2 className="simple-title">Cloud sync</h2>
               <SyncOrb
@@ -807,29 +807,27 @@ export default function Home() {
               />
               <p className="sync-state" aria-live="polite">
                 {localTest
-                  ? "Local test mode: everything stays on this device and nothing is sent to the cloud. Remove NEXT_PUBLIC_LOCAL_TEST from .env.local and rebuild to sign in again."
+                  ? "Test mode. Data stays on this device."
                   : syncStatus.state === "error" && syncStatus.error
                   ? syncStatus.error
                   : !online
-                    ? "You are offline. Everything you add is saved on this device and syncs by itself when you reconnect."
+                    ? "Offline. Changes sync when you reconnect."
                     : syncStatus.state === "syncing"
-                      ? "Syncing your data…"
+                      ? "Syncing"
                       : syncStatus.pending
-                        ? `${syncStatus.pending} change${syncStatus.pending === 1 ? "" : "s"} waiting to sync.`
-                        : "Everything is up to date. Pocket syncs automatically."}
+                        ? `${syncStatus.pending} change${syncStatus.pending === 1 ? "" : "s"} waiting`
+                        : "Up to date"}
               </p>
-              <span className={"sync-connection " + (online ? "connected" : "disconnected")}>
-                Last synced {timeAgo(syncStatus.lastSyncedAt, clock)}
-                {online && syncStatus.live ? " · live updates on" : ""}
-              </span>
+              {!localTest && (
+                <span className={"sync-connection " + (online ? "connected" : "disconnected")}>
+                  Synced {timeAgo(syncStatus.lastSyncedAt, clock)}
+                </span>
+              )}
               <section className="sync-conflicts" aria-live="polite">
                 {failedItems.length > 0 && (
                   <>
                     <h2>Changes that couldn’t sync</h2>
-                    <p>
-                      The cloud refused these changes. They are still on this
-                      device. Discard one to restore the cloud version.
-                    </p>
+                    <p>They are still on this device. Discard one to keep the cloud version.</p>
                     {failedItems.map((item) => (
                       <article className="sync-conflict" key={item.key}>
                         <div>
@@ -856,10 +854,10 @@ export default function Home() {
                   onClick={() => void updateApp()}
                   disabled={appUpdating}
                 >
-                  {appUpdating ? "Updating…" : updateReady ? "Install update" : "Update app"}
+                  {appUpdating ? "Updating…" : updateReady ? "Install update" : "Check for update"}
                 </button>
                 <p className="app-update-message" aria-live="polite">
-                  {appUpdateMessage || "Check for and install the latest Pocket version."}
+                  {appUpdateMessage}
                 </p>
               </div>
             </section>

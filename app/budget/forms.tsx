@@ -9,7 +9,7 @@ import {
 } from "@/lib/ledger";
 import { HoldButton, PillTabs, ProgressButton } from "./motion";
 import { BucketGlyph, Icon, iconKey } from "./icons";
-import { BUCKET_COLORS, BUCKET_ICONS, KIND_LABEL, money, moneyP, prettyDate, signOf } from "./shared";
+import { BUCKET_COLORS, BUCKET_ICONS, KIND_LABEL, PLACE_COLOR, tone, money, moneyP, prettyDate, signOf } from "./shared";
 
 export type EntryValues = {
   kind: EntryKind; amount: number; from: string | null; to: string | null;
@@ -116,7 +116,7 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
   const [saving, setSaving] = useState(false);
 
   const bucketPlaces = buckets.map((b) => ({ id: b.id, name: b.name, icon: b.icon, color: b.color }));
-  const unallocated = { id: UNALLOCATED, name: "Unallocated", icon: "unallocated", color: "#8fc8ff" };
+  const unallocated = { id: UNALLOCATED, name: "Unallocated", icon: "unallocated", color: PLACE_COLOR.unallocated };
   const fromPlaces = kind === "savings_deposit" ? [unallocated, ...bucketPlaces] : bucketPlaces;
   const toPlaces = kind === "savings_withdrawal" ? [unallocated, ...bucketPlaces] : bucketPlaces;
   const realFrom = route.from ?? from;
@@ -173,7 +173,7 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
           }}
         />
       )}
-      {legacy && <p className="form-sub">This entry is from before buckets. It stays in your history but doesn’t count toward any balance.</p>}
+      {legacy && <p className="form-sub">From before buckets. It doesn’t count toward any balance.</p>}
       <label className="pk-amount">
         Amount
         <span>
@@ -250,14 +250,12 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
           >
             {SUBMIT.savings_withdrawal}
           </HoldButton>
-          <p className="pk-hint">Press and hold to confirm taking money out of savings.</p>
         </>
       ) : (
         <button type="submit" className={"pk-submit" + (problem?.confirm ? " warn" : "")} disabled={saving}>
           {problem?.confirm ? "Save anyway" : initial ? "Save changes" : SUBMIT[kind]}
         </button>
       )}
-      <p className="pk-hint">Saved on this device, even offline.</p>
     </form>
   );
 }
@@ -277,7 +275,7 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
   const [name, setName] = useState(initial?.name ?? "");
   // An old symbol icon becomes its key, so saving the bucket upgrades it.
   const [icon, setIcon] = useState<string>(iconKey(initial?.icon) ?? initial?.icon ?? BUCKET_ICONS[0]);
-  const [color, setColor] = useState(initial?.color ?? BUCKET_COLORS[5]);
+  const [color, setColor] = useState(initial ? tone(initial.color) : BUCKET_COLORS[4]);
   const [budget, setBudget] = useState(initial?.monthly_budget ? String(initial.monthly_budget) : "");
   const [threshold, setThreshold] = useState(initial?.warning_threshold ? String(initial.warning_threshold) : "");
   const [error, setError] = useState("");
@@ -296,7 +294,6 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
   return (
     <form className="pk-form" onSubmit={submit}>
       <h2>{initial ? `Edit ${initial.name}` : "New bucket"}</h2>
-      <p className="form-sub">A bucket holds money for one purpose. Spending from it lowers its balance.</p>
       <label>
         Name
         <input autoFocus={!initial} required maxLength={80} placeholder="e.g. Food, Rent, Dates" value={name} onChange={(e) => setName(e.target.value)} />
@@ -334,7 +331,7 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
           ) : usage.canArchive ? (
             <>
               <HoldButton className="pk-delete" onConfirm={() => onArchive?.()}>Hold to archive bucket</HoldButton>
-              <p className="pk-hint">It has history, so it is archived instead of deleted. Its entries stay in your history.</p>
+              <p className="pk-hint">It has history, so it is archived, not deleted.</p>
             </>
           ) : (
             <p className="pk-hint">To archive this bucket, first move its {moneyP(usage.balance)} {usage.balance > 0 ? "out" : "shortfall back"}.</p>
@@ -407,14 +404,14 @@ function PlanForm({ title, intro, lines, limit, limitLabel, action, onRun, empty
 export function FillForm({ lines, unallocated, onRun }: { lines: PlanLine[]; unallocated: number; onRun: (lines: PlanLine[], report: (f: number) => void) => Promise<boolean> }) {
   return (
     <PlanForm
-      title="Fill your buckets"
-      intro="Move each bucket’s monthly budget from Unallocated into it. Change any amount first."
+      title="Fill buckets"
+      intro="Each bucket’s budget, from Unallocated."
       lines={lines}
       limit={unallocated}
       limitLabel="Unallocated"
       action={(t) => `Fill buckets · ${moneyP(t)}`}
       onRun={onRun}
-      empty="Every bucket with a monthly budget has already been filled this month."
+      empty="Every budget is filled this month."
     />
   );
 }
@@ -423,14 +420,14 @@ export function SweepForm({ lines, onRun }: { lines: PlanLine[]; onRun: (lines: 
   return (
     <PlanForm
       title="Move leftovers to savings"
-      intro="What’s left in your buckets can go into savings. Untick a bucket to keep its money, or lower the amount."
+      intro="Untick a bucket to keep its money."
       lines={lines}
       limit={null}
       limitLabel=""
       checkboxes
       action={(t) => `Move ${moneyP(t)} to savings`}
       onRun={onRun}
-      empty="No bucket has money left to move."
+      empty="No bucket has money left."
     />
   );
 }
@@ -439,7 +436,7 @@ export function SweepForm({ lines, onRun }: { lines: PlanLine[]; onRun: (lines: 
 export function DeleteEntry({ entry, onConfirm, onCancel }: { entry: Tx; onConfirm: () => void; onCancel: () => void }) {
   return (
     <div className="pk-form" role="alertdialog" aria-labelledby="pk-delete-title" aria-describedby="pk-delete-copy">
-      <h2 id="pk-delete-title">Delete this entry?</h2>
+      <h2 id="pk-delete-title">Delete this transaction?</h2>
       <p className="form-sub" id="pk-delete-copy">
         “{entry.title}” · {signOf(entry)}{money(entry.amount)} · {prettyDate(entry.date)}.
         {counts(entry as LedgerEntry) ? " Every balance it changed goes back." : ""}

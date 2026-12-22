@@ -292,20 +292,20 @@ export function warnings(entries: LedgerEntry[], buckets: LedgerBucket[], month:
       const pct = Math.floor(view.used);
       if (level === 'over')
         candidates.push({ key: `${month}:${bucket.id}:over`, level, bucketId: bucket.id, title: `${bucket.name} is over budget`,
-          message: `You have spent ${formatPoisha(view.spent)} of your ${formatPoisha(view.budget)} ${bucket.name} budget this month, ${formatPoisha(-view.remaining)} over.` });
+          message: `${formatPoisha(-view.remaining)} over its ${formatPoisha(view.budget)} budget.` });
       else if (level === 'exhausted')
         candidates.push({ key: `${month}:${bucket.id}:exhausted`, level, bucketId: bucket.id, title: `${bucket.name} budget used up`,
-          message: `Your ${bucket.name} bucket has used 100% of its monthly budget.` });
+          message: 'Nothing left this month.' });
       else if (level)
-        candidates.push({ key: `${month}:${bucket.id}:${level}`, level, bucketId: bucket.id, title: level === 'high' ? `High spending on ${bucket.name}` : `${bucket.name} at ${pct}%`,
-          message: `Your ${bucket.name} bucket has used ${pct}% of its monthly budget. You have ${formatPoisha(view.remaining)} remaining.` });
+        candidates.push({ key: `${month}:${bucket.id}:${level}`, level, bucketId: bucket.id, title: `${bucket.name} at ${pct}%`,
+          message: `${formatPoisha(view.remaining)} left this month.` });
     }
     if (view.balance < 0)
       candidates.push({ key: `${month}:${bucket.id}:negative`, level: 'over', bucketId: bucket.id, title: `${bucket.name} is overspent`,
-        message: `${bucket.name} is ${formatPoisha(-view.balance)} below zero. Move money into it to cover the difference.` });
+        message: `${formatPoisha(-view.balance)} below zero.` });
     else if (view.budget > 0 && view.balance < view.budget * LOW_SHARE && stats.spentByBucket.has(bucket.id))
       candidates.push({ key: `${month}:${bucket.id}:low`, level: 'low', bucketId: bucket.id, title: `${bucket.name} is running low`,
-        message: `Only ${formatPoisha(view.balance)} is left in ${bucket.name}.` });
+        message: `${formatPoisha(view.balance)} left.` });
     // One warning per bucket: the most serious.
     candidates.sort((a, b) => severity(b) - severity(a));
     if (candidates[0]) list.push(candidates[0]);
@@ -321,8 +321,8 @@ export function warnings(entries: LedgerEntry[], buckets: LedgerBucket[], month:
         level,
         title: level === 'over' ? 'Monthly budget exceeded' : level === 'exhausted' ? 'Monthly budget used up' : `${pct}% of this month's budget spent`,
         message: level === 'over'
-          ? `You have spent ${formatPoisha(stats.spent)} this month, ${formatPoisha(stats.spent - budget)} more than your ${formatPoisha(budget)} budget.`
-          : `You have spent ${formatPoisha(stats.spent)} of your ${formatPoisha(budget)} monthly budget. ${formatPoisha(Math.max(0, budget - stats.spent))} remaining.`,
+          ? `${formatPoisha(stats.spent - budget)} over the ${formatPoisha(budget)} budget.`
+          : `${formatPoisha(stats.spent)} of ${formatPoisha(budget)} spent.`,
       });
   }
   return list.sort((a, b) => severity(b) - severity(a));

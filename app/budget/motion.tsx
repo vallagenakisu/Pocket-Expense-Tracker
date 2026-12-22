@@ -3,7 +3,7 @@
 // "Reduce Motion": the CSS turns the movement off and the control still works.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Icon, type IconName } from "./icons";
 
 const reducedMotion = () =>
@@ -79,35 +79,6 @@ export function HoldButton({ children, onConfirm, ms = 1100, className = "", dis
     >
       <span className="pk-hold-fill" aria-hidden="true" />
       <span className="pk-hold-label">{children}</span>
-    </button>
-  );
-}
-
-// ---------------------------------------------------------------------------
-/** Magnetic button: it leans toward the cursor, and its label leans further. */
-export function Magnetic({ children, className = "", onClick, strength = 0.22 }: {
-  children: ReactNode; className?: string; onClick?: () => void; strength?: number;
-}) {
-  const ref = useRef<HTMLButtonElement>(null);
-  const move = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const el = ref.current;
-    if (!el || e.pointerType !== "mouse" || reducedMotion()) return;
-    const r = el.getBoundingClientRect();
-    const x = e.clientX - (r.left + r.width / 2);
-    const y = e.clientY - (r.top + r.height / 2);
-    el.style.setProperty("--mx", `${x * strength}px`);
-    el.style.setProperty("--my", `${y * strength}px`);
-    el.style.setProperty("--lx", `${x * strength * 0.7}px`);
-    el.style.setProperty("--ly", `${y * strength * 0.7}px`);
-  };
-  const leave = () => {
-    const el = ref.current;
-    if (!el) return;
-    for (const p of ["--mx", "--my", "--lx", "--ly"]) el.style.setProperty(p, "0px");
-  };
-  return (
-    <button ref={ref} type="button" className={"pk-magnetic " + className} onPointerMove={move} onPointerLeave={leave} onClick={onClick}>
-      <span>{children}</span>
     </button>
   );
 }

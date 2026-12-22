@@ -1,5 +1,5 @@
 "use client";
-// Pocket's main screens: Dashboard, Buckets, Transactions and Savings.
+// Pocket's main screens: Home, Buckets, History and Savings.
 import { useMemo, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
 import type { Category, Tx } from "@/lib/local-store";
@@ -7,9 +7,9 @@ import {
   activeMonths, counts, monthLabel, monthSummary, savingsStats,
   type BucketView, type EntryKind, type MonthStats, type PlanLine, type Position, type Warning,
 } from "@/lib/ledger";
-import { LiquidHeart, Magnetic, PillTabs, Reveal, SearchExpand } from "./motion";
-import { BucketCard, EntryRow, Stat, moneyP } from "./shared";
-import { BucketGlyph, Icon } from "./icons";
+import { LiquidHeart, PillTabs, Reveal, SearchExpand } from "./motion";
+import { Amount, BucketCard, EntryRow, PLACE_COLOR, Stat, moneyP, shortDate } from "./shared";
+import { BucketGlyph, Icon, type IconName } from "./icons";
 
 type EntryActions = {
   openId: string | null;
@@ -18,7 +18,7 @@ type EntryActions = {
   onDelete: (tx: Tx) => void;
 };
 
-function EntryList({ entries, buckets, actions, empty }: { entries: Tx[]; buckets: Category[]; actions: EntryActions; empty: string }) {
+function EntryList({ entries, buckets, actions, empty, showDate }: { entries: Tx[]; buckets: Category[]; actions: EntryActions; empty: string; showDate?: boolean }) {
   if (!entries.length) return <p className="pk-empty">{empty}</p>;
   return (
     <div className="pk-entries">
@@ -27,6 +27,7 @@ function EntryList({ entries, buckets, actions, empty }: { entries: Tx[]; bucket
           key={tx.id}
           tx={tx}
           buckets={buckets}
+          showDate={showDate}
           open={actions.openId === tx.id}
           onSwipe={(open) => actions.setOpenId(open ? tx.id : null)}
           onEdit={() => { actions.setOpenId(null); actions.onEdit(tx); }}
@@ -52,7 +53,7 @@ export function WarningList({ warnings, onDismiss, onOpenBucket, limit = 3 }: {
           <div>
             <b>{w.title}</b>
             <p>{w.message}</p>
-            {w.bucketId && <button type="button" className="pk-link" onClick={() => onOpenBucket(w.bucketId!)}>Open bucket</button>}
+            {w.bucketId && <button type="button" className="pk-link" onClick={() => onOpenBucket(w.bucketId!)}>Open</button>}
           </div>
           <button type="button" className="pk-dismiss" aria-label={`Dismiss: ${w.title}`} onClick={() => onDismiss(w.key)}><Icon name="close" /></button>
         </article>
@@ -67,6 +68,15 @@ export function WarningList({ warnings, onDismiss, onOpenBucket, limit = 3 }: {
 }
 
 // ---------------------------------------------------------------------------
+function QuickAction({ icon, label, primary, onClick }: { icon: IconName; label: string; primary?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className={"pk-quick" + (primary ? " primary" : "")} onClick={onClick}>
+      <span aria-hidden="true"><Icon name={icon} weight="bold" /></span>
+      {label}
+    </button>
+  );
+}
+
 export function Dashboard({ ready, pos, stats, budget, views, buckets, recent, warnings, fillPlan, banner, actions, onAction, onOpenBucket, onDismiss, onFill, onSeeAll }: {
   ready: boolean;
   pos: Position;
@@ -100,34 +110,27 @@ export function Dashboard({ ready, pos, stats, budget, views, buckets, recent, w
         {banner}
         <WarningList warnings={warnings} onDismiss={onDismiss} onOpenBucket={onOpenBucket} />
         <section className="pk-hero" aria-label="Your money">
-          <small>Available to spend</small>
-          <strong className={available < 0 ? "negative" : ""}>{moneyP(available)}</strong>
-          <div className="pk-hero-grid">
-            <Stat label="Unallocated" value={moneyP(pos.unallocated)} tone={pos.unallocated < 0 ? "negative" : ""} onClick={() => onAction("allocation")} hint="Fill a bucket" />
-            <Stat label="Savings" value={moneyP(pos.savings)} />
-            <Stat label="Spent this month" value={moneyP(stats.spent)} />
-            <Stat
-              label="Budget left"
-              value={budget > 0 ? moneyP(budget - stats.spent) : "No budget"}
-              tone={budget > 0 && budget - stats.spent < 0 ? "negative" : ""}
-            />
-            <Stat label="Total added" value={moneyP(pos.added)} hint="All time" />
+          <small>Available</small>
+          <strong className={available < 0 ? "negative" : ""}><Amount value={available} /></strong>
+          <div className="pk-figures">
+            <Stat label="Unallocated" value={<Amount value={pos.unallocated} />} tone={pos.unallocated < 0 ? "negative" : ""} onClick={() => onAction("allocation")} hint={<Icon name="chevron" />} />
+            <Stat label="Savings" value={<Amount value={pos.savings} />} />
+            <Stat label="Spent this month" value={<Amount value={stats.spent} />} />
+            {budget > 0 && <Stat label="Budget left" value={<Amount value={budget - stats.spent} />} tone={budget - stats.spent < 0 ? "negative" : ""} />}
           </div>
         </section>
         <div className="pk-actions">
-          <Magnetic className="primary" onClick={() => onAction("expense")}><Icon name="plus" /> Add expense</Magnetic>
-          <Magnetic onClick={() => onAction("income")}><Icon name="income" /> Add money</Magnetic>
-          <Magnetic onClick={() => onAction("transfer")}><Icon name="transfer" /> Transfer</Magnetic>
-          <Magnetic onClick={() => onAction("savings_deposit")}><Icon name="savings" /> Add to savings</Magnetic>
+          <QuickAction icon="plus" label="Expense" primary onClick={() => onAction("expense")} />
+          <QuickAction icon="income" label="Income" onClick={() => onAction("income")} />
+          <QuickAction icon="transfer" label="Transfer" onClick={() => onAction("transfer")} />
+          <QuickAction icon="savings" label="Save" onClick={() => onAction("savings_deposit")} />
         </div>
         {fillTotal > 0 && pos.unallocated > 0 && (
-          <button type="button" className="pk-fill-prompt" onClick={onFill}>
+          <button type="button" className="pk-row-link" onClick={onFill}>
             <span aria-hidden="true"><Icon name="unallocated" weight="duotone" /></span>
-            <span>
-              <b>Fill your buckets for this month</b>
-              <small>{fillPlan.length} bucket{fillPlan.length === 1 ? "" : "s"} · {moneyP(fillTotal)} from Unallocated</small>
-            </span>
-            <em>Fill <Icon name="next" /></em>
+            <b>Fill buckets</b>
+            <em><Amount value={fillTotal} /></em>
+            <Icon name="chevron" />
           </button>
         )}
         <section>
@@ -139,15 +142,15 @@ export function Dashboard({ ready, pos, stats, budget, views, buckets, recent, w
               ))}
             </div>
           ) : (
-            <p className="pk-empty">No buckets yet. Create one on the Buckets screen.</p>
+            <p className="pk-empty">No buckets yet.</p>
           )}
         </section>
         <section>
           <div className="pk-heading">
-            <h2>Recent activity</h2>
+            <h2>Recent</h2>
             <button type="button" className="pk-link" onClick={onSeeAll}>See all</button>
           </div>
-          <EntryList entries={recent} buckets={buckets} actions={actions} empty="Nothing yet. Start by adding money." />
+          <EntryList entries={recent} buckets={buckets} actions={actions} empty="Nothing yet." />
         </section>
       </div>
     </Reveal>
@@ -173,17 +176,16 @@ export function BucketsScreen({ pos, views, archived, buckets, onNew, onOpen, on
     <div className="pk-screen">
       <div className="pk-title-row">
         <h1>Buckets</h1>
-        <button type="button" className="pk-button" onClick={onNew}><Icon name="plus" /> New bucket</button>
+        <button type="button" className="pk-button" onClick={onNew}><Icon name="plus" /> New</button>
       </div>
       <section className="pk-unallocated">
         <div>
           <small>Unallocated</small>
-          <strong className={pos.unallocated < 0 ? "negative" : ""}>{moneyP(pos.unallocated)}</strong>
-          <p>Money you’ve added but not yet given a job.</p>
+          <strong className={pos.unallocated < 0 ? "negative" : ""}><Amount value={pos.unallocated} /></strong>
         </div>
         <div className="pk-unallocated-actions">
-          <button type="button" className="pk-button" onClick={() => onAllocate()}>Fill a bucket</button>
-          <button type="button" className="pk-button ghost" onClick={onFill}>Fill from budgets</button>
+          <button type="button" className="pk-button" onClick={() => onAllocate()}>Fill one</button>
+          <button type="button" className="pk-button ghost" onClick={onFill}>Fill all</button>
         </div>
       </section>
       <div className="pk-buckets">
@@ -196,9 +198,9 @@ export function BucketsScreen({ pos, views, archived, buckets, onNew, onOpen, on
               bucket={bucket}
               onOpen={() => onOpen(bucket.id)}
               menu={[
-                { label: "Add money to it", onSelect: () => onAllocate(bucket.id) },
-                { label: "Move money out", onSelect: () => onTransferOut(bucket.id), disabled: v.balance <= 0 },
-                { label: "Edit, archive or delete", onSelect: () => onEdit(bucket.id) },
+                { label: "Add money", onSelect: () => onAllocate(bucket.id) },
+                { label: "Move out", onSelect: () => onTransferOut(bucket.id), disabled: v.balance <= 0 },
+                { label: "Edit", onSelect: () => onEdit(bucket.id) },
               ]}
             />
           );
@@ -207,7 +209,7 @@ export function BucketsScreen({ pos, views, archived, buckets, onNew, onOpen, on
       {archived.length > 0 && (
         <section className="pk-archived">
           <button type="button" className="pk-link" aria-expanded={showArchived} onClick={() => setShowArchived(!showArchived)}>
-            {showArchived ? "Hide" : "Show"} {archived.length} archived bucket{archived.length === 1 ? "" : "s"}
+            Archived ({archived.length})
           </button>
           {showArchived && (
             <ul>
@@ -235,22 +237,22 @@ export function BucketDetail({ view, bucket, entries, buckets, actions, onAlloca
   return (
     <div className="pk-form pk-bucket-detail" style={{ "--bucket": bucket.color } as CSSProperties}>
       <h2><span className="pk-title-icon" aria-hidden="true"><BucketGlyph icon={bucket.icon} /></span> {bucket.name}{bucket.archived_at ? " · archived" : ""}</h2>
-      <div className="pk-hero-grid">
-        <Stat label="Balance" value={moneyP(view.balance)} tone={view.balance < 0 ? "negative" : ""} />
-        <Stat label="Spent this month" value={moneyP(view.spent)} />
-        <Stat label="Monthly budget" value={view.budget ? moneyP(view.budget) : "None"} />
-        <Stat label="Budget left" value={view.budget ? moneyP(view.remaining) : "—"} tone={view.remaining < 0 ? "negative" : ""} />
+      <div className="pk-figures">
+        <Stat label="Balance" value={<Amount value={view.balance} />} tone={view.balance < 0 ? "negative" : ""} />
+        <Stat label="Spent this month" value={<Amount value={view.spent} />} />
+        {view.budget > 0 && <Stat label="Budget" value={<Amount value={view.budget} />} />}
+        {view.budget > 0 && <Stat label="Budget left" value={<Amount value={view.remaining} />} tone={view.remaining < 0 ? "negative" : ""} />}
       </div>
       {!bucket.archived_at && (
         <div className="pk-detail-actions">
-          <button type="button" className="pk-button" onClick={onExpense}><Icon name="plus" /> Expense</button>
-          <button type="button" className="pk-button ghost" onClick={onAllocate}>Add money</button>
-          <button type="button" className="pk-button ghost" onClick={onTransferOut}>Move out</button>
+          <button type="button" className="pk-button" onClick={onExpense}>Expense</button>
+          <button type="button" className="pk-button ghost" onClick={onAllocate}>Add</button>
+          <button type="button" className="pk-button ghost" onClick={onTransferOut}>Move</button>
           <button type="button" className="pk-button ghost" onClick={onEdit}>Edit</button>
         </div>
       )}
       <h3>History</h3>
-      <EntryList entries={entries.slice(0, shown)} buckets={buckets} actions={actions} empty="Nothing has gone in or out of this bucket yet." />
+      <EntryList entries={entries.slice(0, shown)} buckets={buckets} actions={actions} empty="No activity yet." />
       {entries.length > shown && <button type="button" className="pk-load-more" onClick={() => setShown(shown + 20)}>Load more</button>}
     </div>
   );
@@ -280,38 +282,39 @@ export function TransactionsScreen({ entries, buckets, actions, onAdd }: { entri
     const q = query.trim().toLowerCase();
     return entries.filter((tx) => inFilter(tx, filter) && (!q || [tx.title, tx.category, tx.merchant ?? "", tx.note ?? "", String(tx.amount)].some((s) => s.toLowerCase().includes(q))));
   }, [entries, filter, query]);
-  // Group by month, newest first.
+  // Group by day, newest first.
   const groups = useMemo(() => {
-    const out: { month: string; items: Tx[] }[] = [];
+    const out: { day: string; items: Tx[] }[] = [];
     for (const tx of list.slice(0, shown)) {
-      const month = tx.date.slice(0, 7);
-      if (out[out.length - 1]?.month !== month) out.push({ month, items: [] });
+      const day = tx.date.slice(0, 10);
+      if (out[out.length - 1]?.day !== day) out.push({ day, items: [] });
       out[out.length - 1].items.push(tx);
     }
     return out;
   }, [list, shown]);
+  const hasLegacy = useMemo(() => list.slice(0, shown).some((tx) => !counts(tx)), [list, shown]);
   return (
     <div className="pk-screen">
       <div className="pk-title-row">
-        <h1>Transactions</h1>
+        <h1>History</h1>
         <div className="pk-title-tools">
-          <SearchExpand value={query} onChange={setQuery} placeholder="Search entries" />
+          <SearchExpand value={query} onChange={setQuery} placeholder="Search" />
           <button type="button" className="pk-button" onClick={onAdd}><Icon name="plus" /> Add</button>
         </div>
       </div>
       <PillTabs label="Show" items={FILTERS} value={filter} onChange={setFilter} className="pk-filters" />
       {groups.length === 0 ? (
-        <p className="pk-empty">{query ? `Nothing matches “${query}”.` : "No entries here yet."}</p>
+        <p className="pk-empty">{query ? `Nothing matches “${query}”.` : "No transactions."}</p>
       ) : (
         groups.map((g) => (
-          <section key={g.month} className="pk-month-group">
-            <h2>{monthLabel(g.month)}</h2>
-            <EntryList entries={g.items} buckets={buckets} actions={actions} empty="" />
+          <section key={g.day} className="pk-day-group">
+            <h2>{shortDate(g.day)}</h2>
+            <EntryList entries={g.items} buckets={buckets} actions={actions} empty="" showDate={false} />
           </section>
         ))
       )}
       {list.length > shown && <button type="button" className="pk-load-more" onClick={() => setShown(shown + 40)}>Load more</button>}
-      <p className="pk-hint">Swipe an entry left, or tap it, to edit or delete it. Entries marked “before buckets” are history only.</p>
+      {hasLegacy && <p className="pk-hint">Faded amounts are from before buckets.</p>}
     </div>
   );
 }
@@ -328,47 +331,46 @@ export function SavingsScreen({ entries, pos, buckets, month, actions, onDeposit
     <div className="pk-screen">
       <h1>Savings</h1>
       <section className="pk-savings-hero">
-        <LiquidHeart fraction={share} label={`${Math.round(share * 100)}% of your money is in savings`} />
-        <div>
-          <small>Savings pool</small>
-          <strong className={pos.savings < 0 ? "negative" : ""}>{moneyP(pos.savings)}</strong>
-          <p>{Math.round(share * 100)}% of all your money is saved.</p>
-          <div className="pk-detail-actions">
-            <button type="button" className="pk-button" onClick={onDeposit}><Icon name="savings" /> Add to savings</button>
-            <button type="button" className="pk-button ghost" onClick={onWithdraw}>Withdraw</button>
+        <div className="pk-savings-top">
+          <LiquidHeart fraction={share} label={`${Math.round(share * 100)}% of your money is in savings`} />
+          <div>
+            <small>Savings</small>
+            <strong className={pos.savings < 0 ? "negative" : ""}><Amount value={pos.savings} /></strong>
+            {share > 0 && <p>{Math.round(share * 100)}% of your money</p>}
           </div>
         </div>
+        <div className="pk-figures">
+          <Stat label="Added" value={<Amount value={stats.added} />} />
+          <Stat label="Withdrawn" value={<Amount value={stats.withdrawn} />} />
+        </div>
+        <div className="pk-detail-actions">
+          <button type="button" className="pk-button" onClick={onDeposit}><Icon name="plus" /> Add</button>
+          <button type="button" className="pk-button ghost" onClick={onWithdraw}>Withdraw</button>
+        </div>
       </section>
-      <div className="pk-hero-grid">
-        <Stat label="Total added" value={moneyP(stats.added)} />
-        <Stat label="Total withdrawn" value={moneyP(stats.withdrawn)} />
-      </div>
-      <button type="button" className="pk-fill-prompt" onClick={onSweep}>
+      <button type="button" className="pk-row-link" onClick={onSweep}>
         <span aria-hidden="true"><Icon name="savings" weight="duotone" /></span>
-        <span>
-          <b>Month end: move leftovers to savings</b>
-          <small>Review what’s left in each bucket and choose what to save.</small>
-        </span>
-        <em>Review <Icon name="next" /></em>
+        <b>Move leftovers to savings</b>
+        <Icon name="chevron" />
       </button>
       <MonthSummaryCard entries={entries} buckets={buckets} current={month} />
       {stats.months.length > 0 && (
         <section className="pk-card">
-          <h2>Savings by month</h2>
+          <h2>By month</h2>
           <ul className="pk-rows">
             {stats.months.map((m) => (
               <li key={m.month}>
                 <span>{monthLabel(m.month)}</span>
                 <span className="in">+{moneyP(m.added)}</span>
                 <span className="out">{m.withdrawn ? `−${moneyP(m.withdrawn)}` : ""}</span>
-                <b>{moneyP(m.added - m.withdrawn)}</b>
+                <b><Amount value={m.added - m.withdrawn} /></b>
               </li>
             ))}
           </ul>
         </section>
       )}
       <section>
-        <div className="pk-heading"><h2>Savings history</h2></div>
+        <div className="pk-heading"><h2>History</h2></div>
         <EntryList entries={history.slice(0, 30)} buckets={buckets} actions={actions} empty="Nothing saved yet." />
       </section>
     </div>
@@ -385,22 +387,22 @@ export function MonthSummaryCard({ entries, buckets, current }: { entries: Tx[];
   return (
     <section className="pk-card pk-month">
       <div className="pk-heading">
-        <h2>Month summary</h2>
+        <h2>Summary</h2>
         <select aria-label="Month" value={month} onChange={(e) => setMonth(e.target.value)}>
-          {months.map((m) => <option key={m} value={m}>{monthLabel(m)}{m === current ? " (this month)" : ""}</option>)}
+          {months.map((m) => <option key={m} value={m}>{monthLabel(m)}</option>)}
         </select>
       </div>
-      <div className="pk-hero-grid">
-        <Stat label="Income" value={moneyP(s.income)} />
-        <Stat label="Expenses" value={moneyP(s.spent)} />
-        <Stat label="Into savings" value={moneyP(s.toSavings - s.fromSavings)} />
-        <Stat label={month === current ? "Money now" : "Money at month end"} value={moneyP(s.closing)} />
+      <div className="pk-figures">
+        <Stat label="Income" value={<Amount value={s.income} />} />
+        <Stat label="Expenses" value={<Amount value={s.spent} />} />
+        <Stat label="Saved" value={<Amount value={s.toSavings - s.fromSavings} />} />
+        <Stat label={month === current ? "Now" : "Month end"} value={<Amount value={s.closing} />} />
       </div>
       {rows.length > 0 && (
         <ul className="pk-bars">
           {rows.map((r) => (
-            <li key={r.bucket?.id ?? "gone"} style={{ "--bucket": r.bucket?.color ?? "#9a9a8e" } as CSSProperties}>
-              <span>{r.bucket?.name ?? "A deleted bucket"}<b>{moneyP(r.spent)}</b></span>
+            <li key={r.bucket?.id ?? "gone"} style={{ "--bucket": r.bucket?.color ?? PLACE_COLOR.other } as CSSProperties}>
+              <span>{r.bucket?.name ?? "Deleted bucket"}<b><Amount value={r.spent} /></b></span>
               <i style={{ width: `${(r.spent / max) * 100}%` }} />
             </li>
           ))}
