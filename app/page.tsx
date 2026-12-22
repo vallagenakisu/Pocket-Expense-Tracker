@@ -32,6 +32,7 @@ import {
   type EntryKind,
   type PlanLine,
 } from "@/lib/ledger";
+import { SyncOrb, type SyncOutcome } from "./budget/sync-orb";
 import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult } from "./bank-sms";
 import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
 import { PillTabs, Toggle } from "./budget/motion";
@@ -361,18 +362,19 @@ export default function Home() {
     return true;
   }
 
-  async function syncNow() {
-    const engine = engineRef.current;
-    if (!engine || syncStatus.state === "syncing") return;
+  async function syncNow(): Promise<SyncOutcome> {
     if (localTest) {
       showNotice("Local test mode · nothing is sent to the cloud", 3200);
-      return;
+      return "local";
     }
     if (!navigator.onLine) {
       showNotice("Offline · your changes are safe on this device", 3200);
-      return;
+      return "offline";
     }
-    await engine.syncNow();
+    const engine = engineRef.current;
+    // A sync already running is finished by the engine; the button keeps spinning until it is.
+    if (engine && syncStatus.state !== "syncing") await engine.syncNow();
+    return "done";
   }
 
   async function updateApp() {
@@ -796,30 +798,12 @@ export default function Home() {
               </section>
             <section className="sync-screen">
               <h2 className="simple-title">Cloud sync</h2>
-              <div
-                className={
-                  "sync-orbit " +
-                  (syncStatus.state === "syncing"
-                    ? "is-syncing"
-                    : online
-                      ? "is-online"
-                      : "is-offline")
-                }
-              >
-                <span className="sync-orbit-ring" aria-hidden="true" />
-                <button
-                  type="button"
-                  className="sync-orbit-button"
-                  onClick={() => void syncNow()}
-                  disabled={syncStatus.state === "syncing"}
-                  aria-label={syncStatus.state === "syncing" ? "Syncing" : "Sync now"}
-                >
-                  <span className="sync-glyph" aria-hidden="true">
-                    ↻
-                  </span>
-                  <b>{syncStatus.state === "syncing" ? "Syncing" : "Sync"}</b>
-                </button>
-              </div>
+              <SyncOrb
+                busy={syncStatus.state === "syncing"}
+                failed={syncStatus.state === "error"}
+                offline={!online && !localTest}
+                run={syncNow}
+              />
               <p className="sync-state" aria-live="polite">
                 {localTest
                   ? "Local test mode: everything stays on this device and nothing is sent to the cloud. Remove NEXT_PUBLIC_LOCAL_TEST from .env.local and rebuild to sign in again."
