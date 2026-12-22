@@ -1,5 +1,6 @@
-/* Pocket buckets UI. Colours come from the variables below: dark by default,
-   light with <html data-theme="light">. Motion turns off with Reduce Motion. */
+/* Pocket buckets UI. Colours come from the variables below. The default look is
+   mint "liquid glass" (<html data-theme="light">); the dark look is
+   <html data-theme="dark">. Motion turns off with Reduce Motion. */
 :root{
   --pk-bg:#0b1018;--pk-surface:#141d29;--pk-surface-2:#192637;--pk-raise:#203047;--pk-border:#2a394c;--pk-border-strong:#3c5470;
   --pk-text:#e8f2fc;--pk-text-2:#a9bacb;--pk-text-3:#8193a7;--pk-accent:#8fc8ff;--pk-accent-ink:#102033;--pk-accent-soft:#8fc8ff1f;
@@ -9,10 +10,14 @@
 }
 :root[data-theme=light]{
   color-scheme:light;
-  --pk-bg:#f3f5f8;--pk-surface:#ffffff;--pk-surface-2:#eef2f6;--pk-raise:#e3e9f0;--pk-border:#dbe2ea;--pk-border-strong:#bfcbd8;
-  --pk-text:#132132;--pk-text-2:#4a5c70;--pk-text-3:#6b7d91;--pk-accent:#1d6cc2;--pk-accent-ink:#ffffff;--pk-accent-soft:#1d6cc214;
-  --pk-good:#2c8548;--pk-info:#1d6cc2;--pk-warn:#9a6a06;--pk-high:#b85a14;--pk-danger:#c0373b;--pk-danger-bg:#fde5e5;
-  --pk-shadow:0 10px 28px #1b2b4016;--pk-bone:#e7ecf2;--pk-shine:#f6f8fb;
+  --pk-bg:#cfe7dc;--pk-surface:#fbfdfc;--pk-surface-2:#ffffff99;--pk-raise:#0f1a1712;--pk-border:#0f1a1714;--pk-border-strong:#0f1a1729;
+  --pk-text:#0f1a17;--pk-text-2:#3d4a46;--pk-text-3:#56635f;--pk-accent:#4a23e8;--pk-accent-ink:#ffffff;--pk-accent-soft:#4a23e814;
+  --pk-good:#1d7a48;--pk-info:#3b5bdb;--pk-warn:#8a5d00;--pk-high:#b2531a;--pk-danger:#c0373b;--pk-danger-bg:#fde6e6;
+  --pk-shadow:0 10px 30px #1d4a401a;--pk-bone:#ffffff6b;--pk-shine:#ffffffd9;
+  --pk-glass:linear-gradient(160deg,#ffffffc7,#ffffff80);
+  --pk-glass-edge:#ffffffd9;
+  --pk-glass-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #ffffff4d,0 12px 32px #1d4a401f;
+  --pk-glass-blur:blur(24px) saturate(1.7);
 }
 
 /* ---- Shell ---------------------------------------------------------------- */
@@ -308,24 +313,24 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 
 /* ---- Light theme for the older parts of the app ------------------------------------------ */
 :root[data-theme=light] .modal{background:var(--pk-surface);border-color:var(--pk-border);color:var(--pk-text);box-shadow:0 24px 70px #1b2b402e}
-:root[data-theme=light] .modal-backdrop{background:#1b2b4055}
+:root[data-theme=light] .modal-backdrop{background:#0f1a1738;backdrop-filter:blur(6px)}
 :root[data-theme=light] .modal-close{background:var(--pk-surface-2);color:var(--pk-text-2)}
 :root[data-theme=light] .modal h2{color:var(--pk-text)}
 :root[data-theme=light] .modal label{color:var(--pk-text-2)}
 :root[data-theme=light] .modal input,:root[data-theme=light] .modal select,:root[data-theme=light] .modal textarea{background:#fff;border-color:var(--pk-border-strong);color:var(--pk-text)}
 :root[data-theme=light] .modal .form-sub,:root[data-theme=light] .form-sub{color:var(--pk-text-2)}
-:root[data-theme=light] .toast{background:#132132;color:#fff}
+:root[data-theme=light] .toast{background:#0f1a17e6;color:#fff;backdrop-filter:blur(12px)}
 :root[data-theme=light] .sync-status{color:var(--pk-text-2)}
-:root[data-theme=light] .sync-orbit-button{background:#e6eff9;border-color:#9fbad6;color:#16324f;box-shadow:0 10px 26px #1b2b401f}
-:root[data-theme=light] .sync-orbit::before{border-color:#c9d8e8}:root[data-theme=light] .sync-orbit::after{border-color:#dde7f2}
-:root[data-theme=light] .sync-orbit-ring{border-color:#86a9cc}
+:root[data-theme=light] .sync-orbit-button{background:#ece8ff;border-color:#b9aefa;color:#2a1580;box-shadow:0 10px 26px #4a23e81f}
+:root[data-theme=light] .sync-orbit::before{border-color:#ffffffb3}:root[data-theme=light] .sync-orbit::after{border-color:#ffffff80}
+:root[data-theme=light] .sync-orbit-ring{border-color:#8f7cf2}
 :root[data-theme=light] .sync-state{color:var(--pk-text-2)}:root[data-theme=light] .sync-connection.connected{color:var(--pk-accent)}
 :root[data-theme=light] .sync-conflict{background:var(--pk-surface-2);border-color:var(--pk-border)}
 :root[data-theme=light] .sync-conflict b,:root[data-theme=light] .sync-conflicts>h2{color:var(--pk-text)}
 :root[data-theme=light] .sync-conflict small,:root[data-theme=light] .sync-conflicts>p{color:var(--pk-text-2)}
 :root[data-theme=light] .sync-conflict-actions button,:root[data-theme=light] .app-update-button{background:var(--pk-surface-2);border-color:var(--pk-border-strong);color:var(--pk-text)}
 :root[data-theme=light] .app-update-message{color:var(--pk-text-2)}
-:root[data-theme=light] .bank-banner{background:linear-gradient(135deg,#e4effb,#f3f7fc);border-color:#b8d0ea;color:var(--pk-text)}
+:root[data-theme=light] .bank-banner{background:var(--pk-glass);border-color:var(--pk-glass-edge);box-shadow:var(--pk-glass-shadow);backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur);color:var(--pk-text)}
 :root[data-theme=light] .bank-banner small{color:var(--pk-text-2)}:root[data-theme=light] .bank-banner em{color:var(--pk-accent)}
 :root[data-theme=light] .bank-banner>span:first-child{background:var(--pk-accent);color:#fff}
 :root[data-theme=light] .bank-pending,:root[data-theme=light] .bank-card,:root[data-theme=light] .bank-match,:root[data-theme=light] .bank-original,:root[data-theme=light] .bank-key,:root[data-theme=light] .bank-copy{background:var(--pk-surface-2);border-color:var(--pk-border);color:var(--pk-text)}
@@ -333,9 +338,10 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 :root[data-theme=light] .bank-tabs button{color:var(--pk-text-2)}
 :root[data-theme=light] .bank-tabs button[aria-selected=true]{background:#fff;color:var(--pk-text)}
 :root[data-theme=light] .bank-hub,:root[data-theme=light] .bank-review,:root[data-theme=light] .bank-steps{color:var(--pk-text)}
-:root[data-theme=light] .update-banner{background:#e4effb;color:var(--pk-text);border-color:#b8d0ea}
+:root[data-theme=light] .update-banner{background:#ece8ffd9;color:var(--pk-text);border-color:#ffffffb3;backdrop-filter:blur(14px)}
+:root[data-theme=light] .update-banner b{color:var(--pk-accent)}
 :root[data-theme=light] ::-webkit-scrollbar-track{background:var(--pk-bg)}:root[data-theme=light] ::-webkit-scrollbar-thumb{background:#c5d0dc;border-color:var(--pk-bg)}
-:root[data-theme=light] ::selection{background:#bcd7f5;color:#0c1a2a}
+:root[data-theme=light] ::selection{background:#cfc6fb;color:#0f1a17}
 
 /* ---- Small screens -------------------------------------------------------------------------- */
 @media (max-width:700px){
@@ -380,3 +386,58 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-app .toast{z-index:40;bottom:calc(96px + env(safe-area-inset-bottom))}
 .pk-month .pk-heading{flex-wrap:wrap}
 @media (min-width:701px){.pk-hero .pk-hero-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+
+/* ---- Mint liquid glass (the default look) ------------------------------------------------------
+   Frosted, see-through cards over a mint gradient with soft colour blobs, so the blur has
+   something to bend. Rows that slide (history entries) and pop-ups stay solid, so nothing
+   behind them shows through. */
+:root[data-theme=light]{background:#c4e4d8}
+:root[data-theme=light] body{background:transparent}
+:root[data-theme=light] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
+  radial-gradient(60vmax 45vmax at 8% 4%,#ffffffb3,transparent 60%),
+  radial-gradient(50vmax 40vmax at 96% 26%,#b9aefa59,transparent 62%),
+  radial-gradient(55vmax 45vmax at 4% 78%,#5dd6ec47,transparent 60%),
+  radial-gradient(45vmax 35vmax at 92% 96%,#ffffff8c,transparent 60%),
+  linear-gradient(165deg,#dcefdc,#bfe2d6 45%,#9fcfc6)}
+:root[data-theme=light] :is(.pk-card,.pk-hero,.pk-bucket,.pk-unallocated,.pk-savings-hero,.pk-archived li,.pk-settings .sync-screen,.pk-entries){
+  background:var(--pk-glass);border-color:var(--pk-glass-edge);box-shadow:var(--pk-glass-shadow);
+  backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-hero{border-radius:28px}
+:root[data-theme=light] :is(.pk-card,.pk-bucket,.pk-unallocated,.pk-savings-hero){border-radius:24px}
+:root[data-theme=light] .pk-entries{border-radius:20px}
+:root[data-theme=light] .pk-warning{background:var(--pk-glass);border-top-color:var(--pk-glass-edge);border-right-color:var(--pk-glass-edge);border-bottom-color:var(--pk-glass-edge);box-shadow:var(--pk-glass-shadow);backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-hero .pk-stat{background:#ffffff8c;border-color:#ffffffcc;box-shadow:inset 0 1px 0 #fff}
+:root[data-theme=light] .pk-stat.clickable:hover{border-color:var(--pk-accent)}
+:root[data-theme=light] .pk-bucket:hover{border-color:color-mix(in srgb,var(--bucket) 50%,#fff)}
+:root[data-theme=light] .pk-entry-surface{background:#f8fcfa}
+:root[data-theme=light] .pk-entry+.pk-entry{border-top-color:#0f1a170f}
+:root[data-theme=light] .pk-fill-prompt{background:#ffffff73;border-color:#4a23e85c;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-magnetic{background:#ffffffa6;border-color:#ffffffe0;box-shadow:inset 0 1px 0 #fff,0 6px 18px #1d4a4014;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-magnetic:hover{border-color:var(--pk-accent)}
+:root[data-theme=light] .pk-magnetic.primary,:root[data-theme=light] .pk-submit,:root[data-theme=light] .pk-button:not(.ghost){box-shadow:inset 0 1px 0 #ffffff59,0 8px 22px #4a23e83d}
+:root[data-theme=light] .pk-magnetic.primary{background:linear-gradient(160deg,#6345f0,#4a23e8);border-color:#4a23e8}
+:root[data-theme=light] .pk-button.ghost,:root[data-theme=light] .pk-secondary,:root[data-theme=light] .pk-load-more{background:#ffffff8c;border-color:#ffffffd9;box-shadow:inset 0 1px 0 #fff}
+:root[data-theme=light] .pk-pills{background:#ffffff80;border-color:#ffffffcc;box-shadow:inset 0 1px 0 #fff;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-pill{box-shadow:0 4px 14px #4a23e840}
+:root[data-theme=light] .pk-search{background:#ffffff8c;border-color:#ffffffd9}
+:root[data-theme=light] .pk-search.open{border-color:var(--pk-accent)}
+:root[data-theme=light] .pk-month select{background:#ffffffa6;border-color:#ffffffd9}
+:root[data-theme=light] .pk-app .topbar{background:#ffffff4d;border-color:#ffffff99;backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6)}
+:root[data-theme=light] .pk-nav{background:linear-gradient(160deg,#ffffffd1,#ffffff99);border:1px solid #ffffffe6;box-shadow:inset 0 1px 0 #fff,0 14px 36px #1d4a4029;backdrop-filter:blur(26px) saturate(1.8);-webkit-backdrop-filter:blur(26px) saturate(1.8)}
+:root[data-theme=light] .pk-nav .pk-pill{background:#ece8ff;box-shadow:inset 0 0 0 1px #4a23e81f}
+:root[data-theme=light] .pk-nav button{color:#5a6763}
+:root[data-theme=light] .pk-nav button.selected{color:var(--pk-accent)}
+:root[data-theme=light] :is(.modal,.pk-menu){background:#fafdfbf0;border-color:#ffffffe6;backdrop-filter:blur(30px) saturate(1.6);-webkit-backdrop-filter:blur(30px) saturate(1.6)}
+:root[data-theme=light] .pk-menu{box-shadow:inset 0 1px 0 #fff,0 18px 44px #1d4a402e}
+:root[data-theme=light] .pk-form input:not([type=checkbox]),:root[data-theme=light] .pk-form select{background:#fff;border-color:#0f1a1724}
+:root[data-theme=light] .pk-places button,:root[data-theme=light] .pk-plan li,:root[data-theme=light] .pk-swatches button{background:#f1f6f3;border-color:#0f1a1712}
+:root[data-theme=light] .pk-places button.selected{background:color-mix(in srgb,var(--bucket) 14%,#fff)}
+:root[data-theme=light] .pk-toggle{background:#0f1a171f}
+:root[data-theme=light] .pk-toggle.on{background:var(--pk-accent)}
+:root[data-theme=light] .pk-heart-glass{fill:#ffffff8c;stroke:#4a23e83d}
+:root[data-theme=light] .pk-heart-wave.back{fill:#5dd6ec;opacity:.7}
+:root[data-theme=light] .pk-heart-wave.front{fill:#6a4cf0}
+:root[data-theme=light] .boot-screen{background:linear-gradient(165deg,#dcefdc,#bfe2d6 45%,#9fcfc6)}
+:root[data-theme=light] .boot-mark{background:var(--pk-accent);color:#fff}
+:root[data-theme=light] .boot-spinner{border-color:#ffffffb3;border-top-color:var(--pk-accent)}
+:root[data-theme=light] .pk-bone{border:1px solid #ffffff80}

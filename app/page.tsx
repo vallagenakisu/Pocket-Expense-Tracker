@@ -145,7 +145,7 @@ export default function Home() {
     [booting, setBooting] = useState(true),
     [authLoading, setAuthLoading] = useState(true),
     [localTest, setLocalTest] = useState(false),
-    [theme, setTheme] = useState<"dark" | "light">("dark"),
+    [theme, setTheme] = useState<"dark" | "light">("light"),
     [alerts, setAlerts] = useState(false),
     [alertHint, setAlertHint] = useState(""),
     [dismissed, setDismissed] = useState<string[]>([]);
@@ -431,12 +431,12 @@ export default function Home() {
 
   // Per-device preferences.
   useEffect(() => {
-    setTheme(readLocal<"dark" | "light">("pocket-theme", "dark"));
+    setTheme(readLocal<"dark" | "light">("pocket-theme", "light"));
     setAlerts(readLocal("pocket-alerts", false));
   }, []);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#f4f6f8" : "#0b1018");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "light" ? "#dcefdc" : "#0b1018");
   }, [theme]);
   useEffect(() => {
     if (signedIn && activeUser.current) setDismissed(readLocal(`pocket-dismissed:${activeUser.current}`, []));
@@ -770,11 +770,11 @@ export default function Home() {
               <section className="pk-card">
                 <h2>This device</h2>
                 <Toggle
-                  label="Light theme"
-                  hint="Switch between the dark and light look."
-                  checked={theme === "light"}
+                  label="Dark theme"
+                  hint="Use the dark look instead of mint glass."
+                  checked={theme === "dark"}
                   onChange={(on) => {
-                    const next = on ? "light" : "dark";
+                    const next = on ? "dark" : "light";
                     setTheme(next);
                     writeLocal("pocket-theme", next);
                   }}
