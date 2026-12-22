@@ -190,9 +190,9 @@ export function BucketCard({ view, bucket, onOpen, menu }: {
       <button type="button" className="pk-bucket-open" onClick={onOpen} aria-label={`${bucket.name}: ${moneyP(view.balance)} available. Open`} />
       <header>
         <span className="pk-bucket-icon" aria-hidden="true"><BucketGlyph icon={bucket.icon} /></span>
+        <b>{bucket.name}</b>
         {menu && <Menu label={`${bucket.name} actions`} items={menu} />}
       </header>
-      <b className="pk-bucket-name">{bucket.name}</b>
       <strong className={view.balance < 0 ? "negative" : ""}><Amount value={view.balance} /></strong>
       {view.budget > 0 ? (
         <>
@@ -200,13 +200,13 @@ export function BucketCard({ view, bucket, onOpen, menu }: {
             <i style={{ width: `${Math.min(100, view.used ?? 0)}%` }} />
           </div>
           <small>
-            {moneyP(view.spent)} of {moneyP(view.budget)}
-            <span>{used}%</span>
+            {moneyP(view.spent)} of {moneyP(view.budget)} · {used}%
+            <span>{view.remaining >= 0 ? `${moneyP(view.remaining)} left` : `${moneyP(-view.remaining)} over`}</span>
           </small>
         </>
-      ) : view.spent > 0 ? (
-        <small>{moneyP(view.spent)} spent</small>
-      ) : null}
+      ) : (
+        <small>{view.spent > 0 ? `${moneyP(view.spent)} spent this month` : "No budget"}</small>
+      )}
     </article>
   );
 }

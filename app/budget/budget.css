@@ -16,6 +16,10 @@
   --pk-text:#0f1a17;--pk-text-2:#3d4a46;--pk-text-3:#56635f;--pk-accent:#4a23e8;--pk-accent-ink:#ffffff;--pk-accent-soft:#4a23e814;
   --pk-good:#1d7a48;--pk-info:#3b5bdb;--pk-warn:#8a5d00;--pk-high:#b2531a;--pk-danger:#c0373b;--pk-danger-bg:#fde6e6;
   --pk-shadow:0 10px 30px #1d4a401a;--pk-bone:#ffffff6b;--pk-shine:#ffffffd9;
+  --pk-glass:linear-gradient(160deg,#ffffffc7,#ffffff80);
+  --pk-glass-edge:#ffffffd9;
+  --pk-glass-shadow:inset 0 1px 0 #fff,inset 0 -1px 0 #ffffff4d,0 12px 32px #1d4a401f;
+  --pk-glass-blur:blur(24px) saturate(1.7);
   --pk-card-shadow:0 1px 2px #1d4a400d,0 8px 24px #1d4a4012;
   --pk-seg-track:#0f1a170d;--pk-seg-thumb:#ffffff;
 }
@@ -52,6 +56,7 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-hero{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--pk-surface-2),var(--pk-surface));border:1px solid var(--pk-border);border-radius:22px;padding:22px;box-shadow:var(--pk-shadow)}
 .pk-hero>small,.pk-unallocated small,.pk-savings-hero small{display:block;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--pk-text-2);font-weight:650}
 .pk-hero>strong{display:block;font:600 40px/1.1 -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;letter-spacing:-1.2px;margin:8px 0 18px;font-variant-numeric:tabular-nums}
+.pk-hero-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
 .pk-stat{display:grid;gap:3px;text-align:left;padding:11px 12px;border-radius:12px;background:var(--pk-surface);border:1px solid var(--pk-border);color:var(--pk-text);min-width:0}
 .pk-hero .pk-stat{background:color-mix(in srgb,var(--pk-surface) 70%,transparent)}
 .pk-stat small{font-size:12px;color:var(--pk-text-2)}
@@ -60,6 +65,12 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-stat.clickable{cursor:pointer;transition:border-color .2s,transform .2s var(--pk-ease)}
 .pk-stat.clickable:hover{border-color:var(--pk-accent)}.pk-stat.clickable em{color:var(--pk-accent)}
 .pk-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}
+.pk-fill-prompt{display:flex;align-items:center;gap:13px;width:100%;padding:14px 16px;border-radius:14px;border:1px dashed var(--pk-border-strong);background:var(--pk-accent-soft);color:var(--pk-text);text-align:left;transition:border-color .2s,transform .2s var(--pk-ease)}
+.pk-fill-prompt:hover{border-color:var(--pk-accent);transform:translateY(-1px)}
+.pk-fill-prompt>span:first-child{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:var(--pk-accent);color:var(--pk-accent-ink);font-size:17px}
+.pk-fill-prompt>span:nth-child(2){display:grid;gap:3px;min-width:0}
+.pk-fill-prompt b{font-size:14px}.pk-fill-prompt small{font-size:12px;color:var(--pk-text-2)}
+.pk-fill-prompt em{margin-left:auto;font-style:normal;font-weight:700;color:var(--pk-accent);font-size:13px;white-space:nowrap}
 
 /* ---- Warnings ------------------------------------------------------------------ */
 .pk-warnings{display:grid;gap:8px}
@@ -329,6 +340,8 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
   .pk-content{padding:18px 14px}
   .pk-hero{padding:18px;border-radius:20px}
   .pk-hero>strong{font-size:36px}
+  .pk-hero-grid{grid-template-columns:1fr 1fr}
+  .pk-hero-grid .pk-stat:last-child:nth-child(odd){grid-column:span 2}
   .pk-actions{grid-template-columns:1fr 1fr}
   .pk-buckets{grid-template-columns:1fr 1fr;gap:8px}
   .pk-bucket{padding:13px}
@@ -363,22 +376,39 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-app .modal-backdrop{z-index:30}
 .pk-app .toast{z-index:40;bottom:calc(96px + env(safe-area-inset-bottom))}
 .pk-month .pk-heading{flex-wrap:wrap}
+@media (min-width:701px){.pk-hero .pk-hero-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
-/* ---- Mint (the default look) ---------------------------------------------------------------------
-   Content sits on solid cards over a soft mint gradient. Only what floats above the content is glass:
-   the top bar, the bottom bar, sheets and menus. Glass is never stacked on glass. */
-:root[data-theme=light]{background:#cfe7dc}
+/* ---- Mint liquid glass (the default look) ------------------------------------------------------
+   Frosted, see-through cards over a mint gradient with soft colour blobs, so the blur has
+   something to bend. Rows that slide (history entries) and pop-ups stay solid, so nothing
+   behind them shows through. */
+:root[data-theme=light]{background:#c4e4d8}
 :root[data-theme=light] body{background:transparent}
 :root[data-theme=light] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:
-  radial-gradient(70vmax 50vmax at 10% 0%,#ffffff99,transparent 60%),
-  linear-gradient(170deg,#e3f2e8,#cfe8de 50%,#bcdfd5)}
-:root[data-theme=light] .pk-warning{border-color:var(--pk-border)}
-:root[data-theme=light] .pk-entry-surface{background:var(--pk-surface)}
-:root[data-theme=light] .pk-submit,:root[data-theme=light] .pk-button:not(.ghost){box-shadow:none}
-:root[data-theme=light] .pk-button.ghost,:root[data-theme=light] .pk-secondary,:root[data-theme=light] .pk-load-more{background:var(--pk-surface);border-color:var(--pk-border-strong)}
-:root[data-theme=light] .pk-search{background:var(--pk-surface);border-color:var(--pk-border)}
+  radial-gradient(60vmax 45vmax at 8% 4%,#ffffffb3,transparent 60%),
+  radial-gradient(50vmax 40vmax at 96% 26%,#b9aefa59,transparent 62%),
+  radial-gradient(55vmax 45vmax at 4% 78%,#5dd6ec47,transparent 60%),
+  radial-gradient(45vmax 35vmax at 92% 96%,#ffffff8c,transparent 60%),
+  linear-gradient(165deg,#dcefdc,#bfe2d6 45%,#9fcfc6)}
+:root[data-theme=light] :is(.pk-card,.pk-hero,.pk-bucket,.pk-unallocated,.pk-savings-hero,.pk-archived li,.pk-settings .sync-screen,.pk-entries){
+  background:var(--pk-glass);border-color:var(--pk-glass-edge);box-shadow:var(--pk-glass-shadow);
+  backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-hero{border-radius:28px}
+:root[data-theme=light] :is(.pk-card,.pk-bucket,.pk-unallocated,.pk-savings-hero){border-radius:24px}
+:root[data-theme=light] .pk-entries{border-radius:20px}
+:root[data-theme=light] .pk-warning{background:var(--pk-glass);border-top-color:var(--pk-glass-edge);border-right-color:var(--pk-glass-edge);border-bottom-color:var(--pk-glass-edge);box-shadow:var(--pk-glass-shadow);backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-hero .pk-stat{background:#ffffff8c;border-color:#ffffffcc;box-shadow:inset 0 1px 0 #fff}
+:root[data-theme=light] .pk-stat.clickable:hover{border-color:var(--pk-accent)}
+:root[data-theme=light] .pk-bucket:hover{border-color:color-mix(in srgb,var(--bucket) 50%,#fff)}
+:root[data-theme=light] .pk-entry-surface{background:#f8fcfa}
+:root[data-theme=light] .pk-entry+.pk-entry{border-top-color:#0f1a170f}
+:root[data-theme=light] .pk-fill-prompt{background:#ffffff73;border-color:#4a23e85c;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-button.ghost,:root[data-theme=light] .pk-secondary,:root[data-theme=light] .pk-load-more{background:#ffffff8c;border-color:#ffffffd9;box-shadow:inset 0 1px 0 #fff}
+:root[data-theme=light] .pk-pills{background:#ffffff80;border-color:#ffffffcc;box-shadow:inset 0 1px 0 #fff;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
+:root[data-theme=light] .pk-pill{box-shadow:0 4px 14px #4a23e840}
+:root[data-theme=light] .pk-search{background:#ffffff8c;border-color:#ffffffd9}
 :root[data-theme=light] .pk-search.open{border-color:var(--pk-accent)}
-:root[data-theme=light] .pk-month select{background:var(--pk-surface)}
+:root[data-theme=light] .pk-month select{background:#ffffffa6;border-color:#ffffffd9}
 :root[data-theme=light] .pk-app .topbar{background:#e6f3ebb3;border-color:transparent;backdrop-filter:blur(20px) saturate(1.6);-webkit-backdrop-filter:blur(20px) saturate(1.6)}
 :root[data-theme=light] .pk-nav{background:#fbfdfcd1;border:1px solid #ffffffd9;box-shadow:0 1px 0 #ffffff inset,0 10px 30px #1d4a4026;backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8)}
 :root[data-theme=light] .pk-nav .pk-pill{background:#0f1a170d;box-shadow:none}
@@ -391,12 +421,13 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 :root[data-theme=light] .pk-places button.selected{background:color-mix(in srgb,var(--bucket) 14%,#fff)}
 :root[data-theme=light] .pk-toggle{background:#0f1a171f}
 :root[data-theme=light] .pk-toggle.on{background:var(--pk-accent)}
-:root[data-theme=light] .pk-heart-glass{fill:#0f1a1708;stroke:#4a23e83d}
+:root[data-theme=light] .pk-heart-glass{fill:#ffffff8c;stroke:#4a23e83d}
 :root[data-theme=light] .pk-heart-wave.back{fill:#5dd6ec;opacity:.7}
 :root[data-theme=light] .pk-heart-wave.front{fill:#6a4cf0}
-:root[data-theme=light] .boot-screen{background:linear-gradient(170deg,#e3f2e8,#cfe8de 50%,#bcdfd5)}
+:root[data-theme=light] .boot-screen{background:linear-gradient(165deg,#dcefdc,#bfe2d6 45%,#9fcfc6)}
 :root[data-theme=light] .boot-mark{background:var(--pk-accent);color:#fff}
 :root[data-theme=light] .boot-spinner{border-color:#ffffffb3;border-top-color:var(--pk-accent)}
+:root[data-theme=light] .pk-bone{border:1px solid #ffffff80}
 
 /* ---- Cloud sync orb ------------------------------------------------------------------------------
    --spin (degrees) is set every frame by SyncOrb; everything that turns reads it. */
@@ -475,6 +506,10 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-swatches button .pk-icon{width:20px;height:20px}
 .pk-swatches button.selected{color:var(--pk-accent);transform:scale(1.06)}
 .pk-swatches button:active{transform:scale(.92)}
+.pk-fill-prompt>span:first-child .pk-icon{width:19px;height:19px}
+.pk-fill-prompt em{display:inline-flex;align-items:center;gap:4px}
+.pk-fill-prompt em .pk-icon,.pk-stat em .pk-icon{transition:transform .25s var(--pk-ease)}
+.pk-fill-prompt:hover em .pk-icon{transform:translateX(3px)}
 .pk-dismiss,.modal-close,.pk-search-clear,.pk-menu-trigger{display:grid;place-items:center;padding:0}
 .pk-dismiss .pk-icon{width:14px;height:14px}
 .modal-close .pk-icon{width:16px;height:16px}
@@ -486,39 +521,16 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-title-icon{display:inline-grid;place-items:center;width:34px;height:34px;margin-right:4px;border-radius:10px;vertical-align:-7px;background:color-mix(in srgb,var(--bucket) 18%,transparent);color:var(--bucket)}
 .pk-title-icon .pk-icon{width:20px;height:20px}
 
-/* ---- Calm layout: one surface per block, hairlines inside it ------------------------------------
+/* ---- Type, quick actions, history days and press feedback ----------------------------------------
    Type follows the system font. Big numbers get tight tracking, small labels none. Press feedback
-   is instant (100 ms), and nothing overshoots unless a finger threw it. */
+   is instant (100 ms). Cards keep the glass look above. */
 .pk-app{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .pk-screen h1,.pk-dash h1{font-size:30px;font-weight:700;letter-spacing:-.025em}
 .pk-heading h2,.pk-card h2{font-size:18px;font-weight:650;letter-spacing:-.01em}
 
-/* Surfaces: solid, one radius family, one shadow. */
-:is(.pk-card,.pk-hero,.pk-bucket,.pk-unallocated,.pk-savings-hero,.pk-entries,.pk-warning,.pk-row-link,.pk-archived li,.pk-settings .sync-screen){
-  background:var(--pk-surface);border:1px solid var(--pk-border);box-shadow:var(--pk-card-shadow)}
-:is(.pk-hero,.pk-unallocated,.pk-savings-hero){border-radius:24px}
-:is(.pk-card,.pk-bucket,.pk-entries,.pk-settings .sync-screen){border-radius:20px}
-.pk-warning,.pk-row-link{border-radius:18px}
-
 /* Amounts: the ৳ is smaller and lighter, and sits at the top of the digits. */
 .pk-cur{font-size:.6em;font-weight:600;opacity:.55;margin-right:.08em;vertical-align:.46em}
-:is(.pk-entry-amount,.pk-stat,.pk-bars,.pk-rows,.pk-row-link) .pk-cur{font-size:.85em;vertical-align:0;margin-right:.04em}
-
-/* Big figure + a row of small ones, split by hairlines instead of boxes. */
-.pk-hero{padding:22px 20px 8px}
-:is(.pk-hero,.pk-unallocated,.pk-savings-hero) small{display:block;font-size:14px;font-weight:500;letter-spacing:0;text-transform:none;color:var(--pk-text-2)}
-.pk-hero>strong{font-size:44px;font-weight:700;letter-spacing:-.035em;line-height:1.05;margin:4px 0 16px}
-.pk-figures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:1px solid var(--pk-border)}
-.pk-figures .pk-stat{position:relative;background:none;border:0;border-radius:0;box-shadow:none;padding:12px 0}
-.pk-figures .pk-stat:nth-child(even){padding-left:16px;border-left:1px solid var(--pk-border)}
-.pk-figures .pk-stat:nth-child(n+3){border-top:1px solid var(--pk-border)}
-.pk-figures .pk-stat small{font-size:13px;color:var(--pk-text-2)}
-.pk-figures .pk-stat b{font-size:17px;font-weight:650;letter-spacing:-.01em}
-.pk-stat.clickable{transition:opacity .1s ease-out}
-.pk-stat.clickable:active{opacity:.6}
-.pk-stat.clickable em{position:absolute;right:10px;top:50%;translate:0 -50%;color:var(--pk-text-3);font-size:15px}
-.pk-bucket-detail .pk-figures,.pk-month .pk-figures{margin-top:6px}
-@media (min-width:701px){.pk-hero .pk-figures{grid-template-columns:repeat(4,minmax(0,1fr))}.pk-hero .pk-figures .pk-stat:nth-child(n+2){padding-left:16px;border-left:1px solid var(--pk-border)}.pk-hero .pk-figures .pk-stat:nth-child(n+3){border-top:0}}
+:is(.pk-entry-amount,.pk-stat,.pk-bars,.pk-rows) .pk-cur{font-size:.85em;vertical-align:0;margin-right:.04em}
 
 /* Quick actions: round buttons with a short label under each. */
 .pk-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
@@ -528,56 +540,11 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-quick.primary>span{background:var(--pk-accent);border-color:transparent;color:var(--pk-accent-ink)}
 .pk-quick:active>span{transform:scale(.92)}
 .pk-bone-button{height:80px;border-radius:20px}
-
-/* A tappable row: icon, label, value, chevron. */
-.pk-row-link{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:10px 14px;color:var(--pk-text);text-align:left;font:inherit;cursor:pointer;transition:transform .1s ease-out}
-.pk-row-link:active{transform:scale(.985)}
-.pk-row-link>span{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:var(--pk-accent-soft);color:var(--pk-accent)}
-.pk-row-link>span .pk-icon{width:19px;height:19px}
-.pk-row-link b{flex:1;min-width:0;font-size:15px;font-weight:600}
-.pk-row-link em{font-style:normal;font-size:14px;font-weight:600;color:var(--pk-text-2);font-variant-numeric:tabular-nums}
-.pk-row-link>.pk-icon:last-child{width:15px;height:15px;color:var(--pk-text-3)}
-
-/* Bucket cards: icon and menu on top, then the name on its own line, then the money. */
-.pk-bucket{align-content:start;gap:2px;padding:14px 14px 13px;transition:transform .1s ease-out}
-.pk-bucket:hover{transform:none}
-.pk-bucket:has(.pk-bucket-open:active){transform:scale(.98)}
-.pk-bucket header{justify-content:space-between;margin-bottom:8px}
-.pk-bucket header .pk-menu-wrap{margin:-6px -8px 0 0}
-.pk-bucket-icon{width:36px;height:36px;border-radius:11px;background:color-mix(in srgb,var(--bucket) 16%,transparent)}
-.pk-bucket-icon .pk-icon{width:20px;height:20px}
-.pk-bucket-name{position:relative;font-size:14px;font-weight:550;color:var(--pk-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;pointer-events:none}
-.pk-bucket>strong{font-size:22px;font-weight:700;letter-spacing:-.025em}
-.pk-bucket .pk-meter{height:5px;margin-top:8px}
-.pk-bucket>small{flex-direction:row;justify-content:space-between;margin-top:5px;font-size:12px;color:var(--pk-text-3);font-variant-numeric:tabular-nums}
-.pk-bucket>small span{color:var(--pk-text-2);font-weight:600}
-.pk-bucket>small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-
-/* Unallocated, on the Buckets screen. */
-.pk-unallocated{padding:20px}
-.pk-unallocated strong{font-size:32px;font-weight:700;letter-spacing:-.03em;margin:2px 0 0}
+:root[data-theme=light] .pk-quick:not(.primary)>span{background:#ffffffa6;border-color:#ffffffe0;box-shadow:inset 0 1px 0 #fff,0 6px 18px #1d4a4014;backdrop-filter:var(--pk-glass-blur);-webkit-backdrop-filter:var(--pk-glass-blur)}
 
 /* History: day headings, plain rows. */
 .pk-day-group{display:grid;gap:8px}
 .pk-day-group h2{margin:6px 4px 0;font-size:13px;font-weight:600;color:var(--pk-text-2)}
-.pk-entry-surface{min-height:64px;padding:10px 16px;gap:13px}
-.pk-entry-icon{flex-basis:38px;height:38px;border-radius:12px}
-.pk-entry-main b{font-size:15px}
-.pk-entry-main small{font-size:13px}
-.pk-entry-amount{font-size:15px;font-weight:650;letter-spacing:-.01em}
-.pk-entry-amount.legacy{opacity:.45}
-
-/* Warnings: a coloured dot, not a thick stripe. */
-.pk-warning{border-left-width:1px}
-.pk-warning .pk-link{text-decoration:none}
-
-/* Savings: a small heart beside the number. */
-.pk-savings-hero{display:block;padding:20px 20px 16px;text-align:left}
-.pk-savings-top{display:flex;align-items:center;gap:16px;margin-bottom:14px}
-.pk-savings-top .pk-heart{flex:0 0 72px;width:72px}
-.pk-savings-hero strong{font-size:34px;font-weight:700;letter-spacing:-.03em;margin:2px 0 0}
-.pk-savings-hero p{margin:2px 0 0;font-size:13px}
-.pk-savings-hero .pk-detail-actions{justify-content:flex-start;margin-top:14px}
 
 /* Segmented controls (filters, entry kind): a white thumb on a quiet track. */
 .pk-pills-tabs{background:var(--pk-seg-track);border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none}
@@ -600,12 +567,8 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 
 .pk-link{text-decoration:none;font-size:14px}
 
-/* Settings */
-.pk-settings>.pk-row-link{margin:0}
-.pk-settings .sync-state{font-size:15px}
-
 /* Reduce Transparency: glass turns solid. */
 @media (prefers-reduced-transparency:reduce){
-  .pk-nav,.pk-app .topbar,.modal,.pk-menu{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--pk-surface)!important}
+  .pk-nav,.pk-app .topbar,.modal,.pk-menu,.pk-card,.pk-hero,.pk-bucket,.pk-unallocated,.pk-savings-hero,.pk-entries,.pk-warning,.pk-fill-prompt,.pk-archived li,.pk-settings .sync-screen,.pk-quick:not(.primary)>span{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;background:var(--pk-surface)!important}
 }
-@media (prefers-reduced-motion:reduce){.pk-quick>span,.pk-bucket,.pk-row-link{transition:none}}
+@media (prefers-reduced-motion:reduce){.pk-quick>span{transition:none}}

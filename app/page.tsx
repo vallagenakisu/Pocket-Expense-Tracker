@@ -791,12 +791,12 @@ export default function Home() {
                 />
                 {alertHint && <p className="pk-hint" role="status">{alertHint}</p>}
               </section>
-              <button type="button" className="pk-row-link" onClick={() => setModal({ type: "bank" })}>
-                <span aria-hidden="true"><Icon name="sms" weight="duotone" /></span>
-                <b>Bank SMS</b>
-                {bankReview.queue.length > 0 && <em>{bankReview.queue.length} to review</em>}
-                <Icon name="chevron" />
-              </button>
+              <section className="pk-card">
+                <h2>Bank SMS</h2>
+                <button type="button" className="pk-button" onClick={() => setModal({ type: "bank" })}>
+                  <Icon name="sms" /> {bankReview.queue.length ? `Open · ${bankReview.queue.length} to review` : "Open"}
+                </button>
+              </section>
             <section className="sync-screen">
               <h2 className="simple-title">Cloud sync</h2>
               <SyncOrb
