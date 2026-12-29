@@ -32,7 +32,8 @@ const entry = (kind: string, amount: number, from: string | null, to: string | n
   await db.exec(fs.readFileSync(ROOT + 'tests/sync/fixtures/schema-v1-original.sql', 'utf8'));
   await db.exec(`insert into public.transactions(id,user_id,kind,title,category,amount,date) values ('${id(1)}','${U}','expense','Old','Food',10,'2026-12-01')`);
   await db.exec(`insert into public.categories(id,user_id,name) values ('${FOOD}','${U}','Food')`);
-  for (const f of ['20261213000000_seamless_sync.sql', '20261213120000_bank_sms_import.sql', '20261221000000_buckets.sql', '20261221000000_buckets.sql'])
+  for (const f of ['20261213000000_seamless_sync.sql', '20261213120000_bank_sms_import.sql', '20261221000000_buckets.sql', '20261221000000_buckets.sql',
+    '20261230000000_spend_categories.sql', '20261230000000_spend_categories.sql'])
     await db.exec(fs.readFileSync(M + f, 'utf8'));
   const p = await rpc(db, U, 'sync_pull', { p_since: 0 });
   const old = p.changes.find((c: any) => c.entity === 'transactions').row;
@@ -40,6 +41,10 @@ const entry = (kind: string, amount: number, from: string | null, to: string | n
   assert.equal(old.from_account, null);
   const cat = p.changes.find((c: any) => c.entity === 'categories').row;
   assert.equal(cat.monthly_budget, null);
+  assert.equal(cat.spend_category, null);
+  assert.equal((await push(db, 'categories', FOOD, { spend_category: 'food' }))[0].status, 'ok');
+  const sorted = await rpc(db, U, 'sync_pull', { p_since: 0 });
+  assert.equal(sorted.changes.find((c: any) => c.entity === 'categories').row.spend_category, 'food');
   const r = await push(db, 'transactions', id(2), entry('allocation', 500, UNALLOCATED, FOOD));
   assert.equal(r[0].status, 'ok');
   await makeDb([S + 'schema.sql', S + 'schema.sql']);
@@ -95,6 +100,12 @@ await db.exec(`insert into auth.users values ('${U}')`);
   const row = p.changes.find((c: any) => c.row.id === FOOD).row;
   assert.deepEqual([Number(row.monthly_budget), row.warning_threshold, row.archived_at !== null], [6000, 80, true]);
   ok('bucket budget, threshold and archive sync field by field; bad values are refused');
+
+  assert.equal((await push(db, 'categories', FOOD, { spend_category: 'food' }, 300))[0].status, 'ok');
+  assert.equal((await push(db, 'categories', FOOD, { spend_category: 'Not a key!' }, 301))[0].status, 'rejected');
+  const after = (await rpc(db, U, 'sync_pull', { p_since: 0 })).changes.find((c: any) => c.row.id === FOOD).row;
+  assert.deepEqual([after.spend_category, Number(after.monthly_budget)], ['food', 6000]);
+  ok('a spending category syncs without touching other fields; a bad key is refused');
 }
 
 // ---------------------------------------------------------------------------
@@ -114,7 +125,7 @@ async function device(name: string, idb = new IDBFactory()) {
   const tx = (n: number, kind: Tx['kind'], amount: number, from: string, to: string): Tx =>
     ({ id: id(n), kind, title: kind, category: 'x', amount, date: '2026-12-21', note: null, from_account: from, to_account: to, created_at: new Date(T).toISOString() });
   const BILLS = id(600);
-  const bills: Category = { id: BILLS, name: 'Bills', icon: '⌁', color: '#9298c2', kind: 'expense', monthly_budget: 2000, warning_threshold: null, archived_at: null, created_at: new Date(T).toISOString() };
+  const bills: Category = { id: BILLS, name: 'Bills', icon: '⌁', color: '#9298c2', kind: 'expense', monthly_budget: 2000, warning_threshold: null, spend_category: 'bills', archived_at: null, created_at: new Date(T).toISOString() };
   await phone.store.save('categories', bills);
   await phone.store.save('transactions', tx(700, 'income', 3000, OUTSIDE, UNALLOCATED));
   await phone.store.save('transactions', tx(701, 'allocation', 2000, UNALLOCATED, BILLS));
@@ -131,12 +142,14 @@ async function device(name: string, idb = new IDBFactory()) {
   assert.deepEqual([b.buckets.get(BILLS), b.unallocated, b.total], [a.buckets.get(BILLS), a.unallocated, a.total]);
   const laptopBills = (await laptop.store.list('categories')).find((c) => c.id === BILLS)!;
   assert.equal(laptopBills.monthly_budget, 2000);
+  assert.equal(laptopBills.spend_category, 'bills');
   ok('two devices: an allocation on one and an expense on the other add up to the same balances');
 
-  // An app on the previous version (v6) downloads the new fields once after updating.
+  // An app on an earlier version (v6, v7) downloads the new fields once after updating.
+  for (const version of [6, 7]) {
   const idb = new IDBFactory();
   await new Promise<void>((resolve, reject) => {
-    const req = idb.open(`pocket-ledger-${U}`, 6);
+    const req = idb.open(`pocket-ledger-${U}`, version);
     req.onupgradeneeded = () => {
       for (const s of ['transactions', 'categories', 'goals', 'contributions', 'bankMessages']) req.result.createObjectStore(s, { keyPath: 'id' });
       for (const s of ['outbox', 'failed']) req.result.createObjectStore(s, { keyPath: 'key' });
@@ -149,6 +162,8 @@ async function device(name: string, idb = new IDBFactory()) {
   const updated = await device('updated', idb);
   const upgraded = (await updated.store.list('transactions')).find((t) => t.id === id(701))!;
   assert.deepEqual([upgraded.from_account, upgraded.to_account], [UNALLOCATED, BILLS]);
+  assert.equal((await updated.store.list('categories')).find((c) => c.id === BILLS)!.spend_category, 'bills');
+  }
   ok('updating from the previous app version downloads the bucket fields');
 }
 

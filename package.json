@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test:sync": "node tests/sync/database.test.mjs && tsx tests/sync/devices.test.mts && tsx tests/sync/legacy.test.mts && tsx tests/sync/bank-sms.test.mts && tsx tests/sync/buckets.test.mts && tsx tests/ledger/ledger.test.mts"
+    "test:sync": "node tests/sync/database.test.mjs && tsx tests/sync/devices.test.mts && tsx tests/sync/legacy.test.mts && tsx tests/sync/bank-sms.test.mts && tsx tests/sync/buckets.test.mts && tsx tests/ledger/ledger.test.mts && tsx tests/ledger/spending.test.mts"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",

@@ -20,7 +20,7 @@ export type Tx = {
 /** A category; the expense ones are the buckets. */
 export type Category = {
   id: string; name: string; icon: string; color: string; kind: Kind | 'both';
-  monthly_budget?: number | null; warning_threshold?: number | null; archived_at?: string | null; created_at?: string;
+  monthly_budget?: number | null; warning_threshold?: number | null; spend_category?: string | null; archived_at?: string | null; created_at?: string;
 };
 export type Goal = { id: string; name: string; target: number; saved: number; frequency: 'daily' | 'monthly' | 'yearly'; created_at: string };
 export type Contribution = { id: string; goal_id: string; amount: number; date: string; note?: string | null; created_at?: string };
@@ -33,7 +33,7 @@ export const ENTITIES: Entity[] = ['transactions', 'categories', 'savings_goals'
 
 export const FIELDS: Record<Entity, string[]> = {
   transactions: ['kind', 'title', 'category', 'amount', 'date', 'note', 'merchant', 'from_account', 'to_account', 'created_at'],
-  categories: ['name', 'icon', 'color', 'kind', 'monthly_budget', 'warning_threshold', 'archived_at', 'created_at'],
+  categories: ['name', 'icon', 'color', 'kind', 'monthly_budget', 'warning_threshold', 'spend_category', 'archived_at', 'created_at'],
   savings_goals: ['name', 'target', 'saved', 'frequency', 'created_at'],
   goal_contributions: ['goal_id', 'amount', 'date', 'note', 'created_at'],
   bank_messages: ['body', 'received_at', 'status', 'transaction_id', 'created_at'],
@@ -50,7 +50,7 @@ export type FailedEntry = OutboxEntry & { error: string; failed_at: string; labe
 export type PushResult = { entity: string; id: string; status: 'ok' | 'merged' | 'rejected'; into?: string; error?: string };
 export type PulledChange = { entity: Entity; row: Record<string, unknown> & { id: string; field_clock?: Clock; deleted_at?: string | null } };
 
-const VERSION = 7;
+const VERSION = 8;
 const keyOf = (entity: Entity, id: string) => `${entity}:${id}`;
 
 function request<T>(req: IDBRequest<T>) {
@@ -122,8 +122,8 @@ function openDatabase(name: string, idb: IDBFactory, hlc: Hlc) {
       if (oldVersion === 0) return;
       if (oldVersion < 5) {
         migrateLegacy(db, tx, oldVersion, hlc);
-      } else if (oldVersion < 7) {
-        // v6 added bank messages and v7 bucket fields. Older pulls skipped them, so download everything once.
+      } else if (oldVersion < 8) {
+        // v6 added bank messages, v7 bucket fields and v8 spending categories. Older pulls skipped them, so download everything once.
         tx.objectStore('meta').put({ k: 'cursor', v: 0 });
         tx.objectStore('meta').put({ k: 'reconcile', v: true });
       }

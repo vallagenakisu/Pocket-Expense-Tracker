@@ -743,6 +743,13 @@ alter table public.categories add constraint categories_bucket_checks check (
   and (warning_threshold is null or warning_threshold between 1 and 99)
 );
 
+-- The spending category a bucket counts toward in the charts (a key from lib/spending.ts).
+alter table public.categories add column if not exists spend_category text;
+alter table public.categories drop constraint if exists categories_spend_category_check;
+alter table public.categories add constraint categories_spend_category_check check (
+  spend_category is null or spend_category ~ '^[a-z][a-z_]{0,31}$'
+);
+
 -- ---------------------------------------------------------------------------
 -- Push: same as before, plus the new fields.
 create or replace function public.sync_push(p_changes jsonb) returns jsonb
@@ -787,7 +794,7 @@ begin
       v_entity := v_change->>'entity';
       v_allowed := case v_entity
         when 'transactions' then array['kind','title','category','amount','date','note','merchant','from_account','to_account','created_at','deleted_at']
-        when 'categories' then array['name','icon','color','kind','monthly_budget','warning_threshold','archived_at','created_at','deleted_at']
+        when 'categories' then array['name','icon','color','kind','monthly_budget','warning_threshold','spend_category','archived_at','created_at','deleted_at']
         when 'savings_goals' then array['name','target','saved','frequency','created_at','deleted_at']
         when 'goal_contributions' then array['goal_id','amount','date','note','created_at','deleted_at']
         when 'bank_messages' then array['body','received_at','status','transaction_id','created_at','deleted_at']
