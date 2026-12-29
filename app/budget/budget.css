@@ -586,3 +586,55 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 .pk-sheet .modal-close{z-index:2}
 @media (max-width:700px){.pk-sheet-layer{place-items:end stretch;padding:var(--kb-top,0px) 0 var(--kb-bottom,0px)}}
 @media (min-width:701px){.pk-sheet-grab::before{display:none}}
+
+/* ---- Alignment --------------------------------------------------------------------------------- */
+/* iOS centres a date's text with its own flex layout, which display:block on our inputs switched off. */
+/* The touch-callout test is true only on iOS; other browsers already centre it. */
+@supports (-webkit-touch-callout:none){
+  .pk-app .modal input[type=date]{display:flex;align-items:center;-webkit-appearance:none;appearance:none;min-width:0;text-align:left;line-height:normal}
+  .pk-app .modal input[type=date]::-webkit-date-and-time-value{margin:0;text-align:left}
+}
+/* Icon and label share one centre line, so buttons with and without an icon match. */
+.pk-button{display:inline-flex;align-items:center;justify-content:center;gap:.45em}
+.pk-button .pk-icon{margin:0}
+/* Every tab's title sits at the same height, with the same space below. */
+.pk-screen>h1,.pk-title-row h1{margin:0}
+.pk-screen>h1{display:flex;align-items:center;min-height:42px}
+/* Cards stretched to match a taller neighbour keep their content at the top. */
+.pk-stat,.pk-bucket{align-content:start}
+.pk-bucket-icon{flex:none}
+.pk-bucket header .pk-menu-wrap{margin-right:-6px}
+.pk-unallocated strong{margin-bottom:0}
+.pk-bucket-detail h2{display:flex;align-items:center;gap:10px}
+.pk-title-icon{flex:none;margin:0}
+.pk-bars li>span,.pk-rows li,.pk-plan-total{align-items:baseline}
+.pk-rows li:last-child,.pk-card>.pk-toggle-row:last-child{padding-bottom:0}
+.pk-plan label i{font-size:15px;line-height:1}
+/* Pickers fill the row instead of leaving a ragged edge or one colour on its own line. */
+.pk-swatches:not(.colors){display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr))}
+.pk-swatches:not(.colors) button{width:100%;padding:0}
+.pk-swatches.colors{flex-wrap:nowrap;justify-content:space-between}
+.pk-swatches.colors button{flex:0 1 32px;min-width:0;height:auto;aspect-ratio:1;padding:0}
+.pk-app .bank-panel .submit{justify-content:center;min-height:50px;border-radius:13px;font-size:15px}
+.pk-dash .bank-banner{margin:0}
+.bank-row{margin-top:14px}
+.modal .bank-row label{margin-top:0}
+:root[data-theme=light] .pk-settings .sync-screen{border-radius:24px}
+:root[data-theme=light] .bank-review .button.ghost{background:#ffffff8c;border-color:var(--pk-border-strong);color:var(--pk-text)}
+:root[data-theme=light] .bank-original{background:none}
+.bank-panel input[type=file]::file-selector-button{margin-right:10px;padding:5px 10px;border:0;border-radius:8px;background:var(--pk-accent-soft);color:var(--pk-accent);font:600 13px -apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif}
+/* Bank SMS text that was still coloured for the dark theme. */
+:root[data-theme=light] .bank-help{color:var(--pk-text-2)}
+:root[data-theme=light] :is(.bank-help,.bank-steps,.bank-copy) code{background:var(--pk-raise);border-color:transparent;color:var(--pk-text)}
+:root[data-theme=light] :is(.bank-count,.bank-card small,.bank-card span,.bank-copy span,.bank-original){color:var(--pk-text-2)}
+:root[data-theme=light] .bank-card strong{color:var(--pk-danger)}
+:root[data-theme=light] .bank-card.in strong{color:var(--pk-good)}
+:root[data-theme=light] .bank-card em{color:var(--pk-warn)}
+:root[data-theme=light] .bank-original pre{background:var(--pk-raise);border-color:transparent;color:var(--pk-text)}
+:root[data-theme=light] :is(.bank-result,.bank-key-new,.bank-key-status){background:var(--pk-surface-2);border-color:var(--pk-border);color:var(--pk-text)}
+:root[data-theme=light] .bank-key-new b{color:var(--pk-text)}
+:root[data-theme=light] .bank-error{background:var(--pk-danger-bg);border-color:transparent;color:var(--pk-danger)}
+:root[data-theme=light] .bank-link{color:var(--pk-accent)}
+:root[data-theme=light] :is(.bank-copy,.bank-key-status,.bank-match) button{background:var(--pk-accent-soft);border-color:transparent;color:var(--pk-accent)}
+:root[data-theme=light] :is(.bank-hub,.bank-review) .button.dark{background:var(--pk-accent);border-color:var(--pk-accent);color:var(--pk-accent-ink);box-shadow:none}
+@media (max-width:700px){.pk-form-row{row-gap:4px}}
