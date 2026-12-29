@@ -53,6 +53,12 @@ const project = (velocity: number, rate = 0.998) => ((velocity / 1000) * rate) /
 /** Past an edge it gives less and less, instead of stopping dead. */
 const rubberband = (over: number, size: number, c = 0.55) => (1 - 1 / ((over * c) / size + 1)) * size;
 
+/**
+ * Whether a form may put the cursor in its first field as it opens. Only with a mouse: on a phone
+ * that raises the keyboard over the form before anything on it has been read.
+ */
+export const canAutoFocus = () => typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
 export function Sheet({ open, onClose, children }: { open: boolean; onClose: () => void; children: ReactNode }) {
   const [mounted, setMounted] = useState(open);
   if (open && !mounted) setMounted(true);
@@ -110,6 +116,52 @@ export function Sheet({ open, onClose, children }: { open: boolean; onClose: () 
     } else if (phase.current !== "closing") {
       slideOut();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, mounted]);
+
+  // Keep the sheet in the part of the screen the keyboard leaves free. iOS lays the keyboard over
+  // the page without resizing it, so the covered strips are passed to CSS as --kb-top / --kb-bottom.
+  useEffect(() => {
+    const vv = window.visualViewport, l = layer.current, el = sheet.current;
+    if (!open || !mounted || !vv || !l || !el) return;
+    let covered = 0;
+    let raf = 0;
+    const reveal = () => {
+      const field = document.activeElement;
+      if (!(field instanceof HTMLElement) || !el.contains(field) || !field.matches("input,select,textarea")) return;
+      const box = el.getBoundingClientRect(), f = (field.closest("label") ?? field).getBoundingClientRect();
+      if (f.top < box.top + 40) el.scrollTop += f.top - box.top - 40;
+      else if (f.bottom > box.bottom - 16) el.scrollTop += f.bottom - box.bottom + 16;
+    };
+    const update = () => {
+      if (phase.current !== "open") return;
+      const zoomed = vv.scale > 1.01;
+      const room = zoomed ? 0 : l.clientHeight - vv.height;
+      const keyboard = room > 80; // Less than that is a browser bar, not a keyboard.
+      const top = keyboard ? Math.min(room, Math.max(0, vv.offsetTop)) : 0;
+      const bottom = keyboard ? room - top : 0;
+      l.style.setProperty("--kb-top", `${top}px`);
+      l.style.setProperty("--kb-bottom", `${bottom}px`);
+      const moved = bottom - covered;
+      covered = bottom;
+      // Glide to the new place instead of jumping there.
+      if (Math.abs(moved) > 80 && !dragging.current && !reduced.current) {
+        spring.set(spring.get() + moved);
+        spring.to(0, { response: 0.34 });
+      }
+      if (keyboard) reveal();
+    };
+    const onFocus = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (covered) reveal(); }); };
+    update();
+    vv.addEventListener("resize", update);
+    vv.addEventListener("scroll", update);
+    el.addEventListener("focusin", onFocus);
+    return () => {
+      cancelAnimationFrame(raf);
+      vv.removeEventListener("resize", update);
+      vv.removeEventListener("scroll", update);
+      el.removeEventListener("focusin", onFocus);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, mounted]);
 

@@ -8,6 +8,7 @@ import {
   type EntryKind, type LedgerEntry, type PlanLine, type Position,
 } from "@/lib/ledger";
 import { HoldButton, PillTabs, ProgressButton } from "./motion";
+import { canAutoFocus } from "./sheet";
 import { BucketGlyph, Icon, iconKey } from "./icons";
 import { BUCKET_COLORS, BUCKET_ICONS, KIND_LABEL, PLACE_COLOR, tone, money, moneyP, prettyDate, signOf } from "./shared";
 
@@ -179,7 +180,7 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
         <span>
           <i aria-hidden="true">৳</i>
           <input
-            autoFocus={!initial}
+            autoFocus={!initial && canAutoFocus()}
             required
             inputMode="decimal"
             placeholder="0"
@@ -296,7 +297,7 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
       <h2>{initial ? `Edit ${initial.name}` : "New bucket"}</h2>
       <label>
         Name
-        <input autoFocus={!initial} required maxLength={80} placeholder="e.g. Food, Rent, Dates" value={name} onChange={(e) => setName(e.target.value)} />
+        <input autoFocus={!initial && canAutoFocus()} required maxLength={80} placeholder="e.g. Food, Rent, Dates" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <fieldset className="pk-swatches">
         <legend>Icon</legend>

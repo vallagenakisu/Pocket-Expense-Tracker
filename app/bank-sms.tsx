@@ -6,6 +6,7 @@ import { splitMessages, type RawMessage, type ReviewItem } from "@/lib/bank-sms"
 import type { BankMessage, Category, Tx } from "@/lib/local-store";
 import { balanceOf, formatPoisha, formatTaka as money, type Position } from "@/lib/ledger";
 import { Icon } from "./budget/icons";
+import { canAutoFocus } from "./budget/sheet";
 const prettyDate = (iso: string) =>
   new Date(iso + "T00:00:00").toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
 
@@ -366,7 +367,7 @@ export function BankReview({
       <label>
         What was this for?
         <input
-          autoFocus
+          autoFocus={canAutoFocus()}
           required
           maxLength={200}
           placeholder={kind === "income" ? "e.g. Salary, money from Rafi" : "e.g. Rent, sent to Mum"}

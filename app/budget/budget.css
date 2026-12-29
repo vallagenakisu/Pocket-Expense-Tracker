@@ -576,12 +576,13 @@ html,body{background:var(--pk-bg);color:var(--pk-text)}
 /* ---- Bottom sheet (app/budget/sheet.tsx) -------------------------------------------------------
    The spring in sheet.tsx moves the sheet and fades the dimmed layer, so the CSS entrance
    animations are switched off here. */
-.pk-sheet-layer{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:18px}
+.pk-sheet-layer{position:fixed;inset:0;z-index:30;display:grid;place-items:center;padding:calc(18px + var(--kb-top,0px)) 18px calc(18px + var(--kb-bottom,0px))}
 .pk-app .pk-sheet-veil{position:absolute;inset:0;z-index:0;animation:none!important;opacity:0}
-.pk-app .pk-sheet{position:relative;z-index:1;animation:none!important;will-change:transform;overscroll-behavior:contain;transform:translate3d(0,100vh,0)}
+/* --kb-top and --kb-bottom are the strips hidden while the keyboard is up; sheet.tsx sets them. */
+.pk-app .pk-sheet{max-height:min(92vh,calc(100dvh - var(--kb-top,0px) - var(--kb-bottom,0px) - 12px));position:relative;z-index:1;animation:none!important;will-change:transform;overscroll-behavior:contain;transform:translate3d(0,100vh,0)}
 .pk-sheet-grab{position:absolute;top:0;left:0;right:0;height:30px;z-index:1;cursor:grab;touch-action:none}
 .pk-sheet-grab:active{cursor:grabbing}
 .pk-sheet-grab::before{content:"";position:absolute;top:8px;left:50%;width:38px;height:5px;margin-left:-19px;border-radius:3px;background:currentColor;opacity:.22}
 .pk-sheet .modal-close{z-index:2}
-@media (max-width:700px){.pk-sheet-layer{place-items:end stretch;padding:0}}
+@media (max-width:700px){.pk-sheet-layer{place-items:end stretch;padding:var(--kb-top,0px) 0 var(--kb-bottom,0px)}}
 @media (min-width:701px){.pk-sheet-grab::before{display:none}}
