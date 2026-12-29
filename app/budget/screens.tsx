@@ -10,6 +10,7 @@ import {
 import { LiquidHeart, PillTabs, Reveal, SearchExpand } from "./motion";
 import { Amount, BucketCard, EntryRow, PLACE_COLOR, Stat, moneyP, shortDate } from "./shared";
 import { BucketGlyph, Icon, type IconName } from "./icons";
+import { SpendingCharts } from "./charts";
 
 type EntryActions = {
   openId: string | null;
@@ -276,7 +277,10 @@ const inFilter = (tx: Tx, f: Filter) =>
   (f === "transfer" && (tx.kind === "transfer" || tx.kind === "allocation")) ||
   (f === "savings" && (tx.kind === "savings_deposit" || tx.kind === "savings_withdrawal"));
 
-export function TransactionsScreen({ entries, buckets, actions, onAdd }: { entries: Tx[]; buckets: Category[]; actions: EntryActions; onAdd: () => void }) {
+export function TransactionsScreen({ entries, buckets, today, actions, onAdd, onSort }: {
+  entries: Tx[]; buckets: Category[]; today: string; actions: EntryActions; onAdd: () => void; onSort: () => void;
+}) {
+  const [view, setView] = useState<"list" | "charts">("list");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(40);
@@ -300,10 +304,20 @@ export function TransactionsScreen({ entries, buckets, actions, onAdd }: { entri
       <div className="pk-title-row">
         <h1>History</h1>
         <div className="pk-title-tools">
-          <SearchExpand value={query} onChange={setQuery} placeholder="Search" />
+          {view === "list" && <SearchExpand value={query} onChange={setQuery} placeholder="Search" />}
           <button type="button" className="pk-button" onClick={onAdd}><Icon name="plus" /> Add</button>
         </div>
       </div>
+      <PillTabs label="View" items={[{ value: "list", label: "List" }, { value: "charts", label: "Charts" }]} value={view} onChange={setView} className="pk-view-tabs" />
+      {view === "charts" ? (
+        <SpendingCharts
+          entries={entries}
+          buckets={buckets}
+          today={today}
+          onSort={onSort}
+          renderEntries={(list, showDate) => <EntryList entries={list} buckets={buckets} actions={actions} empty="" showDate={showDate} />}
+        />
+      ) : (<>
       <PillTabs label="Show" items={FILTERS} value={filter} onChange={setFilter} className="pk-filters" />
       {groups.length === 0 ? (
         <p className="pk-empty">{query ? `Nothing matches “${query}”.` : "No transactions."}</p>
@@ -317,6 +331,7 @@ export function TransactionsScreen({ entries, buckets, actions, onAdd }: { entri
       )}
       {list.length > shown && <button type="button" className="pk-load-more" onClick={() => setShown(shown + 40)}>Load more</button>}
       {hasLegacy && <p className="pk-hint">Faded amounts are from before buckets.</p>}
+      </>)}
     </div>
   );
 }

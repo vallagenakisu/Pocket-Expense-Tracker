@@ -8,6 +8,8 @@ import {
   type EntryKind, type LedgerEntry, type PlanLine, type Position,
 } from "@/lib/ledger";
 import { HoldButton, PillTabs, ProgressButton } from "./motion";
+import { categoryOf, guessCategory, type SpendCategory } from "@/lib/spending";
+import { CategorySelect } from "./charts";
 import { canAutoFocus } from "./sheet";
 import { BucketGlyph, Icon, iconKey } from "./icons";
 import { BUCKET_COLORS, BUCKET_ICONS, KIND_LABEL, PLACE_COLOR, tone, money, moneyP, prettyDate, signOf } from "./shared";
@@ -262,7 +264,7 @@ export function MoneyForm({ kind: initialKind, initial, buckets, pos, defaults, 
 }
 
 // ---------------------------------------------------------------------------
-export type BucketValues = { name: string; icon: string; color: string; monthly_budget: number | null; warning_threshold: number | null };
+export type BucketValues = { name: string; icon: string; color: string; monthly_budget: number | null; warning_threshold: number | null; spend_category: string };
 
 export function BucketForm({ initial, usage, existingNames, onSave, onArchive, onRestore, onDelete }: {
   initial?: Category;
@@ -279,6 +281,9 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
   const [color, setColor] = useState(initial ? tone(initial.color) : BUCKET_COLORS[4]);
   const [budget, setBudget] = useState(initial?.monthly_budget ? String(initial.monthly_budget) : "");
   const [threshold, setThreshold] = useState(initial?.warning_threshold ? String(initial.warning_threshold) : "");
+  // Follows the name and icon until a category is chosen by hand.
+  const [picked, setPicked] = useState<SpendCategory | null>(initial?.spend_category ? categoryOf(initial) : null);
+  const category = picked ?? guessCategory(name, initial || icon !== BUCKET_ICONS[0] ? icon : null);
   const [error, setError] = useState("");
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -290,7 +295,7 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
     if (budget.trim() && b === null) return setError("Enter the monthly budget as a number, like 5,000.");
     const t = threshold.trim() ? Number(threshold) : null;
     if (t !== null && (!Number.isInteger(t) || t < 1 || t > 99)) return setError("The warning threshold is a percentage from 1 to 99.");
-    if (!(await onSave({ name: clean, icon, color, monthly_budget: b === null ? null : taka(b), warning_threshold: t }))) setError("Could not save. Try again.");
+    if (!(await onSave({ name: clean, icon, color, monthly_budget: b === null ? null : taka(b), warning_threshold: t, spend_category: category }))) setError("Could not save. Try again.");
   }
   return (
     <form className="pk-form" onSubmit={submit}>
@@ -298,6 +303,10 @@ export function BucketForm({ initial, usage, existingNames, onSave, onArchive, o
       <label>
         Name
         <input autoFocus={!initial && canAutoFocus()} required maxLength={80} placeholder="e.g. Food, Rent, Dates" value={name} onChange={(e) => setName(e.target.value)} />
+      </label>
+      <label>
+        Category <span className="optional">For charts</span>
+        <CategorySelect value={category} onChange={setPicked} />
       </label>
       <fieldset className="pk-swatches">
         <legend>Icon</legend>

@@ -39,6 +39,7 @@ import { BankBanner, BankHub, BankReview, type AutomationApi, type ImportResult 
 import { BucketForm, DeleteEntry, FillForm, MoneyForm, SweepForm, type BucketValues, type EntryValues } from "./budget/forms";
 import { PillTabs, Toggle } from "./budget/motion";
 import { Sheet } from "./budget/sheet";
+import { SortBuckets } from "./budget/charts";
 import { BucketDetail, BucketsScreen, Dashboard, SavingsScreen, TransactionsScreen } from "./budget/screens";
 
 const newestFirst = (a: Tx, b: Tx) =>
@@ -53,6 +54,7 @@ type Modal =
   | { type: "bucket-detail"; id: string }
   | { type: "fill"; lines: PlanLine[] }
   | { type: "sweep"; lines: PlanLine[] }
+  | { type: "sort" }
   | { type: "bank" }
   | { type: "bank-review" };
 
@@ -756,7 +758,7 @@ export default function Home() {
             />
           )}
           {tab === "Transactions" && (
-            <TransactionsScreen entries={tx} buckets={allBuckets} actions={entryActions} onAdd={() => openEntry("expense")} />
+            <TransactionsScreen entries={tx} buckets={allBuckets} today={today} actions={entryActions} onAdd={() => openEntry("expense")} onSort={() => setModal({ type: "sort" })} />
           )}
           {tab === "Savings" && (
             <SavingsScreen
@@ -932,6 +934,14 @@ export default function Home() {
                 <FillForm lines={modal.lines} unallocated={pos.unallocated} onRun={(lines, report) => runPlan(lines, "allocation", report)} />
               ) : modal.type === "sweep" ? (
                 <SweepForm lines={modal.lines} onRun={(lines, report) => runPlan(lines, "savings_deposit", report)} />
+              ) : modal.type === "sort" ? (
+                <SortBuckets
+                  buckets={allBuckets}
+                  onChange={(b, spend_category) => {
+                    const bucket = cats.find((c) => c.id === b.id);
+                    if (bucket) void persist((store) => store.save("categories", { ...bucket, spend_category }));
+                  }}
+                />
               ) : modal.type === "bank" ? (
                 <BankHub
                   pending={bankReview.queue.length}
